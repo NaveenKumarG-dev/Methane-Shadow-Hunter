@@ -9,7 +9,7 @@ GROUPS = {
     "unit": ("unittest", "checks.test_runner", "test_custody"),
     "science": ("unittest", "checks.test_science"),
     "contract": ("django", "api.tests", "api.test_diagnostics"),
-    "integration": ("sqlite", "checks.test_integration"),
+    "integration": ("sqlite", "checks.test_integration", "checks.test_sessions"),
 }
 
 

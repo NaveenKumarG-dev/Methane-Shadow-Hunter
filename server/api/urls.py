@@ -5,7 +5,7 @@ API URL routing for Methane Shadow Hunter.
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
-from . import views
+from . import sessions, views
 
 router = DefaultRouter()
 router.register(r'facilities', views.FacilityViewSet, basename='facility')
@@ -22,9 +22,11 @@ urlpatterns = [
     # ViewSet routes (CRUD + custom actions)
     path('', include(router.urls)),
 
-    # Authentication
-    path('auth/register/', views.RegisterView.as_view(), name='auth-register'),
-    path('auth/login/', views.LoginView.as_view(), name='auth-login'),
+    # This URLConf stays disconnected from the shared root.
+    path('auth/session/', sessions.SessionView.as_view(), name='auth-session'),
+    path('auth/logout/', sessions.LogoutView.as_view(), name='auth-logout'),
+    path('auth/register/', sessions.RegisterView.as_view(), name='auth-register'),
+    path('auth/login/', sessions.LoginView.as_view(), name='auth-login'),
 
     # Pipeline trigger
     path('pipeline/trigger/', views.PipelineTriggerView.as_view(), name='pipeline-trigger'),

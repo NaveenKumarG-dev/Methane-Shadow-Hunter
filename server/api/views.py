@@ -10,11 +10,8 @@ from rest_framework import viewsets, status, filters
 from rest_framework.decorators import api_view, action, permission_classes as perm_classes_decorator
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 
-from django.contrib.auth import authenticate
-from django.contrib.auth.models import User
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import (
@@ -42,8 +39,6 @@ from .serializers import (
     AuditReportListSerializer,
     PipelineRunSerializer,
     PipelineRunDetailSerializer,
-    RegisterSerializer,
-    LoginSerializer,
 )
 
 
@@ -334,74 +329,3 @@ def heatmap_fallback(request):
 
 facilities_geojson = hotspots_geojson = attributions_geojson = heatmap_fallback
 gee_ch4_tiles = gee_ch4_heatmap = gee_ch4_hotspots = gee_company_analysis = heatmap_fallback
-
-
-class RegisterView(APIView):
-    """User registration endpoint."""
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        serializer = RegisterSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(
-                {'errors': serializer.errors},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        user = serializer.save()
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response(
-            {
-                'message': 'Account created successfully.',
-                'token': token.key,
-                'user': {
-                    'id': user.id,
-                    'username': user.username,
-                    'email': user.email,
-                    'first_name': user.first_name,
-                    'last_name': user.last_name,
-                },
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-
-class LoginView(APIView):
-    """User login endpoint."""
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        serializer = LoginSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(
-                {'errors': serializer.errors},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        user = authenticate(
-            username=serializer.validated_data['username'],
-            password=serializer.validated_data['password'],
-        )
-        if user is None:
-            return Response(
-                {'errors': {'non_field_errors': ['Invalid username or password.']}},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
-        if not user.is_active:
-            return Response(
-                {'errors': {'non_field_errors': ['This account has been deactivated.']}},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response(
-            {
-                'message': 'Login successful.',
-                'token': token.key,
-                'user': {
-                    'id': user.id,
-                    'username': user.username,
-                    'email': user.email,
-                    'first_name': user.first_name,
-                    'last_name': user.last_name,
-                },
-            },
-            status=status.HTTP_200_OK,
-        )
