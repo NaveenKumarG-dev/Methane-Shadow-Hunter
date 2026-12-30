@@ -107,7 +107,7 @@ class DetectedHotspot(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(3)],
     )
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='detected_hotspots'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='detected_hotspots'
     )
     detected_at = models.DateTimeField(auto_now_add=True)
 
@@ -133,7 +133,7 @@ class PlumeObservation(models.Model):
     concentration_ppm = models.FloatField(null=True, blank=True)
     is_synthetic = models.BooleanField(default=True, help_text='True if generated, False if from API')
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='plumes'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='plumes'
     )
     observed_at = models.DateTimeField(auto_now_add=True)
 
@@ -154,13 +154,13 @@ class AttributedEmission(models.Model):
         ('low', 'Low (>2km)'),
     ]
 
-    plume = models.ForeignKey(PlumeObservation, on_delete=models.CASCADE, related_name='attributions')
-    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name='attributions')
+    plume = models.ForeignKey(PlumeObservation, on_delete=models.PROTECT, related_name='attributions')
+    facility = models.ForeignKey(Facility, on_delete=models.PROTECT, related_name='attributions')
     distance_km = models.FloatField(help_text='Distance between plume and facility in km')
     confidence = models.CharField(max_length=16, choices=CONFIDENCE_CHOICES)
     emission_rate_kg_hr = models.FloatField()
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='attributions'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='attributions'
     )
     attributed_at = models.DateTimeField(auto_now_add=True)
 
@@ -190,7 +190,7 @@ class InversionResult(models.Model):
     n_iterations = models.IntegerField()
     converged = models.BooleanField(default=False)
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='inversions'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='inversions'
     )
     computed_at = models.DateTimeField(auto_now_add=True)
 
@@ -219,7 +219,7 @@ class TaskingRequest(models.Model):
 
     request_id = models.CharField(max_length=64, unique=True, db_index=True)
     hotspot = models.ForeignKey(
-        DetectedHotspot, on_delete=models.CASCADE, null=True, blank=True, related_name='tasking_requests'
+        DetectedHotspot, on_delete=models.PROTECT, null=True, blank=True, related_name='tasking_requests'
     )
     satellite = models.CharField(max_length=64, default='CarbonMapper-Tanager')
     latitude = models.DecimalField(max_digits=10, decimal_places=6)
@@ -227,7 +227,7 @@ class TaskingRequest(models.Model):
     priority = models.IntegerField(choices=PRIORITY_CHOICES, default=2)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='pending')
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='tasking_requests'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='tasking_requests'
     )
     requested_at = models.DateTimeField(auto_now_add=True)
 
@@ -251,16 +251,16 @@ class AuditReport(models.Model):
 
     report_id = models.CharField(max_length=64, unique=True, db_index=True)
     attribution = models.ForeignKey(
-        AttributedEmission, on_delete=models.CASCADE, null=True, blank=True, related_name='reports'
+        AttributedEmission, on_delete=models.PROTECT, null=True, blank=True, related_name='reports'
     )
-    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name='reports')
+    facility = models.ForeignKey(Facility, on_delete=models.PROTECT, related_name='reports')
     emission_rate_kg_hr = models.FloatField()
     risk_level = models.CharField(max_length=16, choices=RISK_CHOICES)
     confidence = models.CharField(max_length=16)
     report_markdown = models.TextField(help_text='Full markdown report content')
     executive_summary = models.TextField(blank=True)
     pipeline_run = models.ForeignKey(
-        'PipelineRun', on_delete=models.CASCADE, null=True, blank=True, related_name='reports'
+        'PipelineRun', on_delete=models.PROTECT, null=True, blank=True, related_name='reports'
     )
     generated_at = models.DateTimeField(auto_now_add=True)
 
