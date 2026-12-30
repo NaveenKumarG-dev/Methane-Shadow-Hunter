@@ -179,3 +179,65 @@ class PipelineHoldTests(SimpleTestCase):
         self.assertEqual(_run_pipeline_background(1, "demo")["status"], "unavailable")
         for path in ("/api/pipeline-runs/1/", "/api/inversions/accuracy/"):
             self.assertEqual(self.client.get(path, secure=True).json()["status"], "unavailable")
+
+class AcquisitionHoldTests(SimpleTestCase):
+    def check_unavailable(self, operation, source, reason):
+        from src.containment import AcquisitionUnavailable
+        with self.assertRaises(AcquisitionUnavailable) as caught:
+            operation()
+        self.assertEqual((caught.exception.source, caught.exception.reason), (source, reason))
+
+    def test_empty_failed_malformed_catalog_and_wind(self):
+        import requests
+        from src.data.carbonmapper import CarbonMapperClient
+        from src.plume.wind import WindField
+        catalog = CarbonMapperClient(token="")
+        wind = WindField(use_live=True)
+        with patch.object(catalog, "generate_synthetic_plumes") as simulation:
+            for name, op, empty, malformed in (
+                ("catalog", lambda: catalog.search_plumes((68, 6, 97, 37)),
+                 {"features": []}, {"features": [{"id": "fixture", "properties": {}}]}),
+                ("wind", lambda: wind.get_wind(20, 75),
+                 {"current": {}}, {"current": {"wind_speed_10m": "NaN"}}),
+            ):
+                with patch("requests.get") as get:
+                    for reason, response in (("empty", empty), ("malformed", malformed)):
+                        get.return_value.json.return_value = response
+                        self.check_unavailable(op, name, reason)
+                    get.side_effect = requests.Timeout()
+                    self.check_unavailable(op, name, "failed")
+            simulation.assert_not_called()
+
+    def test_empty_failed_malformed_gee_no_csv(self):
+        from src.data.sentinel5p import Sentinel5PClient
+        from contextlib import redirect_stdout
+        import io
+        client = Sentinel5PClient(".")
+        band = "CH4_column_volume_mixing_ratio_dry_air"
+        stats = {band + "_mean": 1800, band + "_stdDev": 10}
+        with (
+            patch("src.data.sentinel5p.ee"),
+            patch.object(client, "initialize_gee"),
+            patch.object(client, "_gee_getinfo_with_retry") as info,
+            patch.object(client, "load_hotspots_csv") as csv,
+            redirect_stdout(io.StringIO()),
+        ):
+            for reason, result in (("failed", TimeoutError()), ("empty", {"features": []}),
+                                   ("malformed", {"features": [{}]})):
+                info.side_effect = [1, stats, result]
+                self.check_unavailable(lambda: client.fetch_hotspots_gee((68, 6, 97, 37)), "gee", reason)
+            info.side_effect = [1, TimeoutError()]
+            self.check_unavailable(lambda: client.fetch_hotspots_gee((68, 6, 97, 37)), "gee", "failed")
+            csv.assert_not_called()
+
+    def test_unavailable_inventory_never_seeds_sites(self):
+        from src.data.infrastructure import InfrastructureDB
+        from pathlib import Path
+        with patch.object(InfrastructureDB, "_generate_synthetic") as generate:
+            with patch.object(InfrastructureDB, "_load_from_database", return_value=[]):
+                self.check_unavailable(InfrastructureDB().load_facilities, "inventory", "empty")
+            with patch("api.models.Facility.objects.all", side_effect=RuntimeError()):
+                self.check_unavailable(InfrastructureDB().load_facilities, "inventory", "failed")
+            fixture = InfrastructureDB(Path(__file__), use_database=False)
+            self.check_unavailable(fixture.load_facilities, "inventory", "malformed")
+            generate.assert_not_called()

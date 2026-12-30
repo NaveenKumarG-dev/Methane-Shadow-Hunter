@@ -2,12 +2,13 @@
 CarbonMapper Plume Data Client.
 
 Queries the CarbonMapper STAC API for methane plume detections.
-Falls back to synthetic demo data when API is unavailable.
+Synthetic fixtures require a separate explicit call.
 """
 
 import json
 import requests
 import numpy as np
+from src.containment import AcquisitionUnavailable
 import pandas as pd
 from dataclasses import dataclass
 from typing import Optional
@@ -22,8 +23,8 @@ class PlumeObservation:
     emission_rate_kg_hr: float   # Estimated emission rate
     emission_uncertainty: float  # Uncertainty in kg/hr
     plume_length_m: float        # Length of the plume in meters
-    wind_speed_ms: float         # Wind speed at time of observation
-    wind_direction_deg: float    # Wind direction (degrees from N)
+    wind_speed_ms: Optional[float]         # Wind speed at time of observation
+    wind_direction_deg: Optional[float]    # Wind direction (degrees from N)
     acquisition_date: str        # ISO date string
     quality_flag: str            # "good", "fair", "poor"
     sector: str                  # "oil_gas", "landfill", "coal", etc.
@@ -83,12 +84,21 @@ class CarbonMapperClient:
                 search_url, headers=self._headers(), params=params, timeout=30
             )
             resp.raise_for_status()
-            data = resp.json()
-            return self._parse_stac_features(data.get("features", []))
-        except Exception as e:
-            print(f"[CarbonMapper] API query failed: {e}")
-            print("[CarbonMapper] Falling back to synthetic plume data.")
-            return []
+        except requests.RequestException as exc:
+            raise AcquisitionUnavailable("catalog", "failed") from exc
+        try:
+            features = resp.json()["features"]
+            if not isinstance(features, list):
+                raise TypeError
+            if not features:
+                raise AcquisitionUnavailable("catalog", "empty")
+            for feature in features:
+                props = feature["properties"]
+                if not feature.get("id") or props.get("cm:emission") is None:
+                    raise ValueError
+            return self._parse_stac_features(features)
+        except (KeyError, AttributeError, IndexError, TypeError, ValueError) as exc:
+            raise AcquisitionUnavailable("catalog", "malformed") from exc
 
     # IPCC sector code → readable sector label
     _IPCC_SECTOR_MAP = {
@@ -120,31 +130,29 @@ class CarbonMapperClient:
             geom  = feat.get("geometry", {})
 
             # Prefer precise plume centroid from properties (more accurate than polygon centroid)
-            lat = props.get("cm:plume_latitude") or props.get("cm:plume:latitude")
-            lon = props.get("cm:plume_longitude") or props.get("cm:plume:longitude")
+            lat = props.get("cm:plume_latitude", props.get("cm:plume:latitude"))
+            lon = props.get("cm:plume_longitude", props.get("cm:plume:longitude"))
 
             if lat is None or lon is None:
-                # Fall back to geometry centroid
-                coords = geom.get("coordinates", [[0, 0]])
-                if geom.get("type") == "Point":
-                    lon, lat = coords[0], coords[1]
-                elif geom.get("type") == "Polygon":
-                    ring = coords[0]
-                    lon = float(np.mean([c[0] for c in ring]))
-                    lat = float(np.mean([c[1] for c in ring]))
-                else:
-                    lon, lat = 0.0, 0.0
+                if not geom or geom.get("type") != "Point":
+                    raise AcquisitionUnavailable("catalog", "malformed")
+                lon, lat = geom["coordinates"][:2]
+
+            rate = float(props["cm:emission"])
+            if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180
+                    and np.isfinite(rate) and rate >= 0):
+                raise AcquisitionUnavailable("catalog", "malformed")
 
             plumes.append(
                 PlumeObservation(
                     plume_id=feat.get("id", "unknown"),
                     latitude=round(float(lat), 6),
                     longitude=round(float(lon), 6),
-                    emission_rate_kg_hr=float(props.get("cm:emission", 0.0) or 0.0),
+                    emission_rate_kg_hr=rate,
                     emission_uncertainty=float(props.get("cm:emission_uncertainty", 0.0) or 0.0),
                     plume_length_m=0.0,  # not available in l4a schema
-                    wind_speed_ms=float(props.get("cm:wind_speed_avg", 3.0) or 3.0),
-                    wind_direction_deg=float(props.get("cm:wind_direction_avg", 0.0) or 0.0),
+                    wind_speed_ms=props.get("cm:wind_speed_avg"),
+                    wind_direction_deg=props.get("cm:wind_direction_avg"),
                     acquisition_date=props.get("datetime", ""),
                     quality_flag="good",
                     sector=self._map_sector(props.get("cm:plume:sector", "1B2")),

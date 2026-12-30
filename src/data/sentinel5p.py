@@ -9,6 +9,7 @@ import json
 import time
 import logging
 import numpy as np
+from src.containment import AcquisitionUnavailable
 import pandas as pd
 from pathlib import Path
 from dataclasses import dataclass
@@ -127,12 +128,11 @@ class Sentinel5PClient:
         raise last_exc  # all retries exhausted
 
     def fetch_hotspots_gee(self, bbox: tuple, days: int = 30) -> pd.DataFrame:
-        """Fetch real-time Sentinel-5P CH4 anomalous pixels from GEE.
-
-        Falls back to the bundled local CSV if GEE returns persistent
-        server-side (HTTP 500) errors after all retries.
-        """
-        self.initialize_gee()
+        """Never substitute the bundled fixture for an unavailable acquisition."""
+        try:
+            self.initialize_gee()
+        except Exception as exc:
+            raise AcquisitionUnavailable("gee", "failed") from exc
 
         run_utc = datetime.utcnow().replace(microsecond=0)
         endDate = ee.Date(datetime.now().strftime('%Y-%m-%d'))
@@ -183,22 +183,17 @@ class Sentinel5PClient:
                 )
             )
         except Exception as exc:
-            print(f"[WARNING] GEE reduceRegion failed after all retries: {exc}")
-            print("[WARNING] Falling back to bundled local CSV dataset.")
-            self.last_fetch_debug["fallback_used"] = True
-            self.last_fetch_debug["fallback_reason"] = f"reduceRegion failed: {exc}"
-            return self.load_hotspots_csv(reason=self.last_fetch_debug["fallback_reason"])
-        
-        ch4_mean = stats.get('CH4_column_volume_mixing_ratio_dry_air_mean')
-        ch4_std = stats.get('CH4_column_volume_mixing_ratio_dry_air_stdDev')
-        print(f"[S5P] GEE CH4 baseline stats | mean={ch4_mean} | std={ch4_std}")
-        
+            raise AcquisitionUnavailable("gee", "failed") from exc
+
+        if not isinstance(stats, dict):
+            raise AcquisitionUnavailable("gee", "malformed")
+        ch4_mean = stats.get("CH4_column_volume_mixing_ratio_dry_air_mean")
+        ch4_std = stats.get("CH4_column_volume_mixing_ratio_dry_air_stdDev")
         if ch4_mean is None or ch4_std is None:
-            print("[WARNING] Could not compute stats from GEE, falling back to empty DataFrame.")
-            self.last_fetch_debug["fallback_used"] = True
-            self.last_fetch_debug["fallback_reason"] = "GEE stats missing mean/std"
-            return pd.DataFrame(columns=['longitude', 'latitude', 'count', 'severity'])
-            
+            raise AcquisitionUnavailable("gee", "empty")
+        if not all(isinstance(n, (int, float)) and np.isfinite(n) for n in (ch4_mean, ch4_std)):
+            raise AcquisitionUnavailable("gee", "malformed")
+
         # Use the configured threshold (minus a small margin so HotspotDetector has a distribution to evaluate)
         from src.config import config
         target_sigma = max(0.0, config.hotspot_threshold_sigma - 0.5)
@@ -218,20 +213,22 @@ class Sentinel5PClient:
                 )
             )
         except Exception as exc:
-            print(f"[WARNING] GEE sample failed after all retries: {exc}")
-            print("[WARNING] Falling back to bundled local CSV dataset.")
-            self.last_fetch_debug["fallback_used"] = True
-            self.last_fetch_debug["fallback_reason"] = f"sample failed: {exc}"
-            return self.load_hotspots_csv(reason=self.last_fetch_debug["fallback_reason"])
-        
-        features = points.get('features', [])
-        print(f"[S5P] GEE anomaly sample returned {len(features)} features")
-        
+            raise AcquisitionUnavailable("gee", "failed") from exc
+
+        if not isinstance(points, dict) or not isinstance(points.get("features"), list):
+            raise AcquisitionUnavailable("gee", "malformed")
+        if not points["features"]:
+            raise AcquisitionUnavailable("gee", "empty")
         data = []
-        for f in features:
-            coords = f['geometry']['coordinates']
-            val = f['properties'].get('CH4_column_volume_mixing_ratio_dry_air', 0)
-            
+        for f in points["features"]:
+            try:
+                coords = f["geometry"]["coordinates"]
+                val = f["properties"]["CH4_column_volume_mixing_ratio_dry_air"]
+                if not all(np.isfinite(v) for v in (coords[0], coords[1], val)):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError, IndexError) as exc:
+                raise AcquisitionUnavailable("gee", "malformed") from exc
+
             # Synthesize a 'count' metric since GEE just gives concentration.
             # Convert the standard deviation deviation back into a synthetic count to match offline logic
             sigma_val = (val - ch4_mean) / ch4_std if ch4_std > 0 else 0
@@ -255,16 +252,6 @@ class Sentinel5PClient:
             })
             
         df = pd.DataFrame(data)
-        if df.empty:
-            self.last_fetch_debug.update(
-                {
-                    "resolved_source": "gee_live",
-                    "hotspot_rows": 0,
-                    "note": "GEE query succeeded but produced zero anomaly features",
-                }
-            )
-            return pd.DataFrame(columns=['longitude', 'latitude', 'count', 'severity'])
-
         self.last_fetch_debug.update(
             {
                 "resolved_source": "gee_live",
@@ -310,7 +297,7 @@ class Sentinel5PClient:
     def load_hotspots_csv(self, reason: Optional[str] = None) -> pd.DataFrame:
         """Load India_Methane_Hotspots.csv, parse geometry, add severity."""
         csv_path = self.dataset_dir / "India_Methane_Hotspots.csv"
-        print(f"[S5P] Loading bundled CSV hotspots from {csv_path}")
+        logging.info('Loading offline hotspot fixture')
         if reason:
             print(f"[S5P] CSV fallback reason: {reason}")
         df = pd.read_csv(csv_path)
@@ -353,10 +340,7 @@ class Sentinel5PClient:
                 "count_range": (int(df['count'].min()), int(df['count'].max())),
             }
         )
-        print(
-            "[S5P] Final hotspot dataset source=bundled_csv "
-            f"rows={len(df)} count_range=({int(df['count'].min())}, {int(df['count'].max())})"
-        )
+        logging.info("Loaded %d fixture rows", len(df))
         return df
 
     def load_ch4_raster(self, filename: str = "India_Methane_Map.tif") -> CH4Grid:

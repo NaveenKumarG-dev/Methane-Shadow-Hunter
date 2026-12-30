@@ -2,13 +2,13 @@
 Oil & Gas Infrastructure Database.
 
 Loads facility data from the Django Facility table by default.
-Falls back to file-based loading or synthetic infrastructure
-when database access is unavailable.
+File and simulation inventories require explicit selection.
 """
 
 import os
 import sys
 import numpy as np
+from src.containment import AcquisitionUnavailable
 import pandas as pd
 from dataclasses import dataclass
 from typing import Optional
@@ -88,15 +88,16 @@ class InfrastructureDB:
             return self._facilities
 
         if self.use_database:
-            db_facilities = self._load_from_database()
-            if db_facilities:
-                self.last_source = "database"
-                self._facilities = db_facilities
-                return self._facilities
-
-        if self.data_path and self.data_path.exists():
-            self.last_source = "file"
+            facilities = self._load_from_database()
+            if not facilities:
+                raise AcquisitionUnavailable("inventory", "empty")
+            self.last_source = "database"
+            self._facilities = facilities
+        elif self.data_path is not None:
+            if not self.data_path.is_file():
+                raise AcquisitionUnavailable("inventory", "missing")
             self._facilities = self._load_from_file()
+            self.last_source = "file"
         else:
             self.last_source = "synthetic"
             self._facilities = self._generate_synthetic()
@@ -136,9 +137,8 @@ class InfrastructureDB:
                 )
                 for row in rows
             ]
-        except Exception as e:
-            print(f"[InfrastructureDB] DB load failed: {e}. Falling back.")
-            return []
+        except Exception as exc:
+            raise AcquisitionUnavailable("inventory", "failed") from exc
 
     def _load_from_file(self) -> list[Facility]:
         """Load facilities from CSV or GeoJSON."""
@@ -159,7 +159,7 @@ class InfrastructureDB:
                 )
                 for i, row in df.iterrows()
             ]
-        return self._generate_synthetic()
+        raise AcquisitionUnavailable("inventory", "malformed")
 
     def _generate_synthetic(self) -> list[Facility]:
         """Generate synthetic O&G facilities across India."""

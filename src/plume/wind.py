@@ -6,6 +6,7 @@ Demo mode uses configurable constant wind fields.
 """
 
 import numpy as np
+from src.containment import AcquisitionUnavailable
 import requests
 from dataclasses import dataclass
 from typing import Optional
@@ -51,7 +52,7 @@ class WindField:
         Get wind conditions at a location.
         
         If use_live is True, fetches current wind speed from Open-Meteo API.
-        Otherwise (or on fallback), returns default wind with slight spatial variation.
+        In a simulation, returns default wind with slight spatial variation.
         """
         speed = None
         direction = None
@@ -69,17 +70,21 @@ class WindField:
                     "wind_speed_unit": "ms"
                 }
                 response = requests.get(url, params=params, timeout=5)
-                if response.status_code == 200:
-                    data = response.json()
-                    current = data.get("current", {})
-                    if "wind_speed_10m" in current and "wind_direction_10m" in current:
-                        speed = current["wind_speed_10m"]
-                        direction = current["wind_direction_10m"]
-                        source = "open-meteo"
-            except Exception as e:
-                print(f"[WindField] Open-Meteo API fetch failed: {e}. Falling back to synthetic.")
-
-        if speed is None or direction is None:
+                response.raise_for_status()
+            except requests.RequestException as exc:
+                raise AcquisitionUnavailable("wind", "failed") from exc
+            try:
+                current = response.json()["current"]
+                if current == {} or current is None:
+                    raise AcquisitionUnavailable("wind", "empty")
+                speed = float(current["wind_speed_10m"])
+                direction = float(current["wind_direction_10m"])
+                if not np.isfinite(speed) or speed < 0 or not 0 <= direction <= 360:
+                    raise ValueError
+                source = "open-meteo"
+            except (ValueError, TypeError, KeyError) as exc:
+                raise AcquisitionUnavailable("wind", "malformed") from exc
+        else:
             # Add some spatial variation
             rng = np.random.RandomState(
                 int(abs(latitude * 1000 + longitude * 100)) % 2**31

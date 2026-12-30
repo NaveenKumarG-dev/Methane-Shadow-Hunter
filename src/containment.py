@@ -48,3 +48,12 @@ def suspended(function):
         raise ContainmentError("This action is suspended during the evidence hold.")
 
     return deny
+
+
+class AcquisitionUnavailable(RuntimeError):
+    """Keep failed, empty and malformed inputs distinct from actual observations."""
+
+    def __init__(self, source, reason):
+        self.source = source
+        self.reason = reason
+        super().__init__(f"{source} unavailable ({reason})")
