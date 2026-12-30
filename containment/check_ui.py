@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import re
+from itertools import product
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -10,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "frontend/dist"
+STATES = ("missing", "expired", "outside-scope")
 PATHS = ("/", "/login", "/signup", "/dashboard", "/dashboard/map",
          "/dashboard/super-emitters", "/dashboard/reports", "/dashboard/alerts",
          "/reports/example.md", "/dashboard/reports/1", "/unknown")
@@ -59,31 +61,32 @@ def check_browser(output):
         page.on("download", lambda _: unexpected.append("download"))
         page.on("pageerror", lambda _: unexpected.append("pageerror"))
         page.on("console", lambda msg: unexpected.append("console error") if msg.type == "error" else None)
+        stale = {"claim": "94%", "rate": 228.0794, "status": "completed", "source": "Fixture",
+                 "ppb": 1847, "approved": True, "history": [100, 100, 100]}
+        page.add_init_script("const stale = " + json.dumps(stale) + """
+            stale.evidence = new URLSearchParams(location.search).get('evidence')
+            localStorage.setItem('cachedResults', JSON.stringify(stale))
+        """)
         for width, height in ((1280, 900), (360, 800)):
             page.set_viewport_size({"width": width, "height": height})
-            for i, path in enumerate(PATHS):
-                state = ("missing", "expired", "outside-scope")[i % 3]
-                stale = {"claim": "94%", "evidence": state, "rate": 228.0794,
-                         "status": "completed", "source": "Fixture", "ppb": 1847,
-                         "approved": True, "history": [100, 100, 100]}
-                page.add_init_script("if (location.search.endsWith('=" + state + "')) "
-                                     "localStorage.setItem('cachedResults', " +
-                                     json.dumps(json.dumps(stale)) + ")")
+            for path, state in product(PATHS, STATES):
                 page.goto(origin + path + "?claim=94%25&evidence=" + state)
-                assert json.loads(page.evaluate("localStorage.cachedResults")) == stale
+                assert json.loads(page.evaluate("localStorage.cachedResults")) == dict(stale, evidence=state)
                 page.locator("main h1").wait_for(timeout=4000)
                 assert page.inner_text("body").split() == EXPECTED.split(), path
                 assert not page.locator("a,button,form,iframe,table,canvas,[download]").count()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                if output and path in ("/", "/dashboard/reports", "/dashboard/map"):
+                if output and state == "missing" and path in ("/", "/dashboard/reports", "/dashboard/map"):
                     name = path.split("/")[-1] or "landing"
                     page.screenshot(path=output / f"{name}-{width}.png", full_page=True)
         browser.close()
     assert not unexpected, unexpected
-    print(f"Passed {2 * len(PATHS)} renders. Zero unexpected requests, downloads or browser errors.")
+    print(f"Passed {2 * len(PATHS) * len(STATES)} renders. Zero unexpected requests, downloads or browser errors.")
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Assertions must be enabled for the UI checks.")
     parser = argparse.ArgumentParser()
     parser.add_argument("--snapshots", type=Path)
     args = parser.parse_args()
