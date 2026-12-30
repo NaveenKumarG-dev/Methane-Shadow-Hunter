@@ -5,9 +5,11 @@ Custom tools for facility lookup, emission data retrieval,
 and regulatory context search.
 """
 
+from src.containment import suspended
 from typing import Optional
 
 
+@suspended
 def facility_lookup(lat: float, lon: float, radius_km: float = 5.0) -> str:
     """
     Look up the nearest oil & gas facilities to a given location.
@@ -39,6 +41,7 @@ def facility_lookup(lat: float, lon: float, radius_km: float = 5.0) -> str:
     return "\n".join(lines)
 
 
+@suspended
 def get_emission_data(plume_id: str, emission_rate: float, uncertainty: float,
                        distance_m: float, facility_name: str) -> str:
     """
@@ -81,6 +84,7 @@ def get_emission_data(plume_id: str, emission_rate: float, uncertainty: float,
     )
 
 
+@suspended
 def search_regulations(country: str = "India", sector: str = "oil_gas") -> str:
     """
     Search for relevant methane emission regulations.

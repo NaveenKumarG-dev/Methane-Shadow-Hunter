@@ -37,3 +37,14 @@ def unavailable(policy, reason="operational_hold"):
         "error_pct": None,
         "reports": [],
     }
+
+
+def suspended(function):
+    """Guard legacy entry points without executing their former side effects."""
+    from functools import wraps
+
+    @wraps(function)
+    def deny(*args, **kwargs):
+        raise ContainmentError("This action is suspended during the evidence hold.")
+
+    return deny

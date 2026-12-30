@@ -9,6 +9,7 @@ The service is separate from the primary report-drafting LLM. It is used only
 for facility owner and compliance-history enrichment sections.
 """
 
+from src.containment import suspended
 from typing import Any, Optional
 
 
@@ -25,6 +26,7 @@ class GeminiSearchService:
       synthesis.
     """
 
+    @suspended
     def __init__(
         self,
         api_key: str,
@@ -298,6 +300,7 @@ def _extract_sources_from_message(ai_message) -> list[dict]:
     return sources
 
 
+@suspended
 def _duckduckgo_search(query: str, max_results: int = 5) -> list[dict[str, str]]:
     """Fetch lightweight web results via DDGS (preferred) or legacy fallback."""
     ddgs_cls = None

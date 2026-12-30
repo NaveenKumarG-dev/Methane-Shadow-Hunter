@@ -7,6 +7,7 @@ compliance audit reports for identified methane-emitting facilities.
 
 import json
 from datetime import datetime
+from src.containment import suspended
 from typing import Any, Optional
 from dataclasses import dataclass
 
@@ -47,6 +48,7 @@ class ComplianceAuditAgent:
     Gemini search enrichment is silently skipped if no API key is provided.
     """
 
+    @suspended
     def __init__(
         self,
         model: str = "llama3:8b",
@@ -131,6 +133,7 @@ class ComplianceAuditAgent:
             self._llm = None
             return False
 
+    @suspended
     def generate_report(
         self,
         attributed_emission,  # AttributedEmission object
@@ -400,6 +403,7 @@ Provide your analysis in a structured format."""
 
         return report
 
+    @suspended
     def generate_batch_reports(
         self, attributed_emissions: list, plume_data_map: Optional[dict] = None
     ) -> list[AuditReport]:

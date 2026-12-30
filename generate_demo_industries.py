@@ -7,6 +7,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.containment import suspended
 from src.data.sentinel5p import Sentinel5PClient
 from src.fusion.hotspot_detector import HotspotDetector
 import sys
@@ -53,6 +54,7 @@ def _seed_facilities(anchor_coords, n_facilities, rng, operators, fac_id_start=1
     return facilities
 
 
+@suspended
 def main():
     parser = argparse.ArgumentParser(description="Generate demo_industries.csv")
     parser.add_argument(

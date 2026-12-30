@@ -78,3 +78,104 @@ class ServiceHoldTests(SimpleTestCase):
             self.assertEqual(result.status_code, 503)
             self.assertNotIn("points", result.data)
             self.assertNotIn("stats", result.data)
+
+
+class PipelineHoldTests(SimpleTestCase):
+    def test_policy_parity_and_zero_enrichment_calls(self):
+        from api.views import _run_pipeline_background
+        from src.pipeline import MethaneHunterPipeline
+        import os
+
+        with (
+            patch.dict(os.environ, {
+                "LLM_PROVIDER": "forbidden",
+                "GEMINI_SEARCH_THRESHOLD_KG_HR": "0",
+                "USE_DEMO_DATA": "False",
+            }),
+            patch("src.agent.reporting_agent.ComplianceAuditAgent") as agent,
+            patch("src.agent.gemini_service.GeminiSearchService") as search,
+            patch("src.agent.gemini_service._duckduckgo_search") as web,
+            patch("requests.sessions.Session.send") as http,
+            patch("src.pipeline._simulation", return_value={"source": "simulation_only"}) as local,
+        ):
+            for mode in ("demo", "live"):
+                for requested in (False, True, None):
+                    cli = MethaneHunterPipeline(mode == "demo", requested).run()
+                    worker = _run_pipeline_background(1, mode, requested)
+                    self.assertEqual(cli["policy"], worker["policy"])
+                    for capability, value in cli["policy"].items():
+                        if capability != "mode":
+                            self.assertIs(value, False)
+                    self.assertIsNone(cli["independent_rate"])
+                    self.assertEqual(cli["attribution"], "unknown")
+                    self.assertEqual(cli["reports"], [])
+            self.assertEqual(local.call_count, 3)
+            for spy in (agent, search, web, http):
+                self.assertEqual(spy.mock_calls, [])
+
+    def test_no_direct_report_export_or_provider_construction(self):
+        from src.agent.reporting_agent import ComplianceAuditAgent
+        from src.agent.gemini_service import GeminiSearchService
+        from src.containment import ContainmentError
+        from types import SimpleNamespace
+
+        nearest = SimpleNamespace(distance_km=0, emission_rate_kg_hr=10000, facility_name="Fixture")
+        with patch("src.agent.reporting_agent.GeminiSearchService") as search:
+            for provider in ("ollama", "gemini", "forbidden", None):
+                with self.assertRaises(ContainmentError):
+                    ComplianceAuditAgent(llm_provider=provider)
+                with self.assertRaises(ContainmentError):
+                    GeminiSearchService(provider=provider)
+            with self.assertRaises(ContainmentError):
+                ComplianceAuditAgent.generate_report(None, nearest)
+            search.assert_not_called()
+
+    def test_no_estimate_on_a_catalog_only_or_live_request(self):
+        from src.pipeline import MethaneHunterPipeline
+        with patch("src.pipeline._simulation") as simulation:
+            result = MethaneHunterPipeline(use_demo=False).run()
+            self.assertEqual(result["status"], "unavailable")
+            for field in ("independent_rate", "interval", "error_pct"):
+                self.assertIsNone(result[field])
+            simulation.assert_not_called()
+
+    def test_fixed_and_failed_fits_are_never_published(self):
+        from src.pipeline import MethaneHunterPipeline
+        from types import SimpleNamespace
+        from contextlib import redirect_stdout
+        import io
+
+        fixed = SimpleNamespace(estimated_Q_kg_hr=228.0794, error_pct=0.90, converged=True)
+        runner = MethaneHunterPipeline()
+        output = io.StringIO()
+        with (
+            patch("src.plume.inversion.PlumeInverter.invert", side_effect=[fixed, ValueError("fixture")]),
+            patch("src.plume.inversion.PlumeInverter.create_synthetic_observation",
+                  return_value=dict.fromkeys(("observed_concentrations", "receptor_x", "receptor_y", "receptor_z"))),
+            redirect_stdout(output),
+        ):
+            first = runner.run()
+            failed = runner.run()
+        for result in (first, failed):
+            self.assertEqual(result["status"], "unavailable")
+            self.assertNotIn("228.0794", str(result) + output.getvalue())
+            self.assertIsNone(result["error_pct"])
+        self.assertEqual(failed["reason"], "simulation_failed")
+        self.assertNotIn("simulation", failed)
+
+    def test_post_compute_storage_failure_is_never_success(self):
+        from api.views import _run_pipeline_background
+        from src.pipeline import MethaneHunterPipeline
+        from django.db import DatabaseError
+        from unittest.mock import Mock
+
+        computed = Mock(return_value={"converged": True})
+        storage = Mock(side_effect=DatabaseError("private failure"))
+        with patch("src.pipeline._simulation", side_effect=lambda: storage(computed())):
+            cli = MethaneHunterPipeline().run()
+        storage.assert_called_once_with(computed.return_value)
+        self.assertEqual(cli["reason"], "simulation_failed")
+        self.assertNotIn("private failure", str(cli))
+        self.assertEqual(_run_pipeline_background(1, "demo")["status"], "unavailable")
+        for path in ("/api/pipeline-runs/1/", "/api/inversions/accuracy/"):
+            self.assertEqual(self.client.get(path, secure=True).json()["status"], "unavailable")
