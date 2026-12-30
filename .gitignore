@@ -23,6 +23,7 @@ Thumbs.db
 
 # Reports (generated)
 reports/*.md
+/.phase1-private/
 
 # Jupyter
 .ipynb_checkpoints/
