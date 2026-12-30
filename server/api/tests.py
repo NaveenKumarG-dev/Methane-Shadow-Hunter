@@ -45,3 +45,36 @@ class ServiceHoldTests(SimpleTestCase):
                     with self.assertRaisesMessage(CommandError, "suspended"):
                         call_command(command, clear=clear)
             send.assert_not_called()
+
+    def test_stale_worker_and_retries_are_inert(self):
+        from api import sms_alerts, views
+
+        with (
+            patch("twilio.rest.Client") as client,
+            patch("time.sleep") as retry,
+            patch("api.views.PipelineRun.objects.get") as history,
+        ):
+            for mode in ("live", "demo", "demo", "invalid"):
+                result = views._run_pipeline_background(1, mode, True)
+                self.assertEqual(result["status"], "unavailable")
+                self.assertFalse(result["policy"]["notifications"])
+                self.assertFalse(result["policy"]["persistence"])
+                self.assertFalse(sms_alerts._send_sms("fixture"))
+                self.assertFalse(sms_alerts.send_detection_alert(object()))
+                self.assertFalse(sms_alerts.send_pipeline_summary(None, {}))
+                self.assertEqual(sms_alerts.send_detections_batch([object()] * 20)["suppressed"], 20)
+            client.assert_not_called()
+            retry.assert_not_called()
+            history.assert_not_called()
+
+    def test_replay_cannot_publish_trends_or_fallback_concentrations(self):
+        from api import views
+        from rest_framework.test import APIRequestFactory
+
+        for _ in range(3):
+            for view in (views.DashboardSummaryView(), views.DashboardTrendView()):
+                self.assertEqual(view.get(None).status_code, 503)
+            result = views.heatmap_fallback(APIRequestFactory().get("/"))
+            self.assertEqual(result.status_code, 503)
+            self.assertNotIn("points", result.data)
+            self.assertNotIn("stats", result.data)
