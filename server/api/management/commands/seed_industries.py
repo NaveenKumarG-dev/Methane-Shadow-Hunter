@@ -151,6 +151,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        from django.core.management.base import CommandError
+        raise CommandError("Import and refresh suspended during the evidence hold.")
+
+    def _legacy_import(self, *args, **options):
         if options["clear"]:
             deleted = Facility.objects.count()
             Facility.objects.all().delete()

@@ -31,6 +31,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        from django.core.management.base import CommandError
+        raise CommandError("Import and refresh suspended during the evidence hold.")
+
+    def _legacy_import(self, *args, **options):
         dataset_dir = settings.DATASET_DIR
 
         if options['clear']:
