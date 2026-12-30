@@ -3,11 +3,13 @@ import argparse
 from collections import Counter
 import csv
 import json
+from pathlib import Path
 
 from ledger import reconstruct
 from snapshot import PRIVATE, ROOT, TABLES, database_copy, digest
 
 PIN = "203d57c3b2c3d2a28eacea7f93b123f92bdc62d8c10d022cf7d478036a9efdb5"
+MANIFEST_BYTES = 20384
 
 
 def require(condition, description):
@@ -31,10 +33,38 @@ def check_reconstruction():
     print("Synthetic ledger passed duplicate, null, cross-run and orphan checks.")
 
 
-def verify(compare_local):
-    raw = (PRIVATE / "manifest.json").read_bytes()
+def check_manifest(path):
+    with path.open("rb") as stream:
+        raw = stream.read(MANIFEST_BYTES + 1)
+    require(len(raw) == MANIFEST_BYTES, "Manifest byte count mismatch")
     require(digest(raw) == PIN, "Manifest digest mismatch")
-    manifest = json.loads(raw)
+    return json.loads(raw)
+
+
+def check_readback(path):
+    # Only local files. Never send a request to an archive or follow a URL.
+    require(not str(path).startswith(("//", "\\\\")), "Use a local export")
+    original = PRIVATE / "manifest.json"
+    require(path.is_file(), "Readback is not a file")
+    if original.exists():
+        require(not path.samefile(original), "Readback must be a separate export")
+    check_manifest(path)
+    print("Readback bytes match the pinned manifest. Retention policy and origin require owner review.")
+
+
+def work_counts(tables):
+    # Whitelist status labels to prevent arbitrary private values entering logs.
+    for table, labels in (
+        ("pipeline_runs", {"pending", "running", "completed", "failed"}),
+        ("tasking_requests", {"pending", "submitted", "acquired", "failed"}),
+    ):
+        counts = Counter(row["status"] for row in tables[table])
+        require(set(counts) <= labels, "Unrecognized work status, review privately")
+        print(table, {label: counts[label] for label in sorted(labels)})
+
+
+def verify(compare_local):
+    manifest = check_manifest(PRIVATE / "manifest.json")
     original = PRIVATE / "original"
     files = manifest["files"]
     require(len(files) == 146, "File count mismatch")
@@ -66,6 +96,7 @@ def verify(compare_local):
     print("Snapshot UTC", manifest["utc"])
     print("Verified archived files", len(files), "inventory", len(inventory), "drafts", len(drafts))
     print("Rows", manifest["database"]["counts"])
+    work_counts(tables)
     print("Running at capture", ledger["running_at_snapshot"])
     print("Link exceptions", dict(Counter(row[0] for row in ledger["issues"])))
     if compare_local:
@@ -76,9 +107,14 @@ def verify(compare_local):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--compare-local", action="store_true", help="Read local InnoDB tables again")
-    parser.add_argument("--fixtures-only", action="store_true", help="No private data needed")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compare-local", action="store_true", help="Read local InnoDB tables again")
+    modes.add_argument("--fixtures-only", action="store_true", help="No private data needed")
+    modes.add_argument("--readback", type=Path, help="Check an exported local manifest against the Git pin")
     args = parser.parse_args()
-    check_reconstruction()
-    if not args.fixtures_only:
-        verify(args.compare_local)
+    if args.readback:
+        check_readback(args.readback)
+    else:
+        check_reconstruction()
+        if not args.fixtures_only:
+            verify(args.compare_local)
