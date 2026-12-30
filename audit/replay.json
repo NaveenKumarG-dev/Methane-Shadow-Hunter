@@ -1,0 +1,48 @@
+{
+  "0.1": {
+    "above": 22,
+    "tasks": 15,
+    "attributed": {
+      "total_attributed": 2,
+      "mean_pinpoint_accuracy_m": 3386.2,
+      "median_pinpoint_accuracy_m": 3386.2,
+      "max_pinpoint_accuracy_m": 4572.9,
+      "pct_within_500m": 0.0,
+      "pct_within_1km": 0.0,
+      "high_confidence_pct": 0.0,
+      "total_emission_rate_kg_hr": 104.09
+    },
+    "reports": 2,
+    "inversion_errors": [
+      22.84,
+      33.13
+    ]
+  },
+  "2": {
+    "above": 5,
+    "tasks": 5,
+    "attributed": {
+      "total_attributed": 1,
+      "mean_pinpoint_accuracy_m": 4518.0,
+      "median_pinpoint_accuracy_m": 4518.0,
+      "max_pinpoint_accuracy_m": 4518.0,
+      "pct_within_500m": 0.0,
+      "pct_within_1km": 0.0,
+      "high_confidence_pct": 0.0,
+      "total_emission_rate_kg_hr": 239.66
+    },
+    "reports": 1,
+    "inversion_errors": [
+      30.26
+    ]
+  },
+  "notebook_failure": [
+    12,
+    "AttributeError",
+    "'Config' object has no attribute 'featherless_model'"
+  ],
+  "generator_rows": 55,
+  "same_as_bundled": false,
+  "generator_matches": 5,
+  "smoke_no_credentials_exit": 1
+}

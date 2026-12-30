@@ -1,0 +1,13 @@
+vite v7.3.1 building client environment for production...
+transforming...
+Browserslist: browsers data (caniuse-lite) is 10 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+✓ 3139 modules transformed.
+rendering chunks...
+✓ built in 14.66s
+[
+  [ 'assets/index-CiB0igbB.js', 1250122 ],
+  [ 'assets/index-BkLx7myR.css', 77662 ],
+  [ 'index.html', 1077 ]
+]

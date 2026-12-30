@@ -1,0 +1,268 @@
+{
+  "migration_plan": "System check identified no issues (0 silenced).\nMigrations for 'api':\n  server\\api\\migrations\\0002_alter_detectedhotspot_priority_and_more.py\n    ~ Alter field priority on detectedhotspot\n    ~ Alter field attribution on inversionresult\n",
+  "after_seed": 171,
+  "runs": [
+    {
+      "mode": "live",
+      "status": "completed",
+      "error": false,
+      "counts": [
+        5,
+        5,
+        5,
+        3
+      ],
+      "linked": [
+        171,
+        5,
+        5,
+        2,
+        0,
+        5
+      ],
+      "synthetic_id_flag_false": 5,
+      "foreign_run_plume": 0,
+      "sms_attempts_stub": 5,
+      "actual": [
+        [
+          239.66000000000003,
+          198.0744,
+          17.35,
+          true
+        ],
+        [
+          230.15,
+          228.0794,
+          0.9,
+          true
+        ],
+        [
+          151.32,
+          109.9095,
+          27.37,
+          true
+        ],
+        [
+          60.88000000000001,
+          40.7706,
+          33.03,
+          true
+        ],
+        [
+          26.33,
+          20.8373,
+          20.86,
+          true
+        ]
+      ],
+      "displayed": [
+        "Estimated  :   207.38 kg/hr   95% CI [188.2, 226.6]",
+        "Error      : 13.47%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   196.39 kg/hr   95% CI [178.0, 214.8]",
+        "Error      : 14.67%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   129.80 kg/hr   95% CI [117.7, 141.9]",
+        "Error      : 14.22%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    51.36 kg/hr   95% CI [46.5, 56.2]",
+        "Error      : 15.63%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    21.66 kg/hr   95% CI [19.6, 23.8]",
+        "Error      : 17.72%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "\u2714  Mean inversion error : 14.69%"
+      ]
+    },
+    {
+      "mode": "demo",
+      "status": "completed",
+      "error": false,
+      "counts": [
+        5,
+        5,
+        5,
+        3
+      ],
+      "linked": [
+        0,
+        0,
+        5,
+        2,
+        0,
+        0
+      ],
+      "synthetic_id_flag_false": 0,
+      "foreign_run_plume": 5,
+      "sms_attempts_stub": 5,
+      "actual": [
+        [
+          239.66000000000003,
+          198.0744,
+          17.35,
+          true
+        ],
+        [
+          230.15,
+          228.0794,
+          0.9,
+          true
+        ],
+        [
+          151.32,
+          109.9095,
+          27.37,
+          true
+        ],
+        [
+          60.88000000000001,
+          40.7706,
+          33.03,
+          true
+        ],
+        [
+          26.33,
+          20.8373,
+          20.86,
+          true
+        ]
+      ],
+      "displayed": [
+        "Estimated  :   197.17 kg/hr   95% CI [178.0, 216.3]",
+        "Error      : 17.73%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   190.24 kg/hr   95% CI [171.8, 208.7]",
+        "Error      : 17.34%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   131.42 kg/hr   95% CI [119.3, 143.5]",
+        "Error      : 13.15%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    51.81 kg/hr   95% CI [46.9, 56.7]",
+        "Error      : 14.90%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    22.15 kg/hr   95% CI [20.0, 24.3]",
+        "Error      : 15.86%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "\u2714  Mean inversion error : 16.93%"
+      ]
+    },
+    {
+      "mode": "demo",
+      "status": "completed",
+      "error": false,
+      "counts": [
+        5,
+        5,
+        5,
+        3
+      ],
+      "linked": [
+        0,
+        0,
+        5,
+        2,
+        0,
+        0
+      ],
+      "synthetic_id_flag_false": 0,
+      "foreign_run_plume": 5,
+      "sms_attempts_stub": 5,
+      "actual": [
+        [
+          239.66000000000003,
+          198.0744,
+          17.35,
+          true
+        ],
+        [
+          230.15,
+          228.0794,
+          0.9,
+          true
+        ],
+        [
+          151.32,
+          109.9095,
+          27.37,
+          true
+        ],
+        [
+          60.88000000000001,
+          40.7706,
+          33.03,
+          true
+        ],
+        [
+          26.33,
+          20.8373,
+          20.86,
+          true
+        ]
+      ],
+      "displayed": [
+        "Estimated  :   210.61 kg/hr   95% CI [191.4, 229.8]",
+        "Error      : 12.12%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   192.59 kg/hr   95% CI [174.2, 211.0]",
+        "Error      : 16.32%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :   124.72 kg/hr   95% CI [112.6, 136.8]",
+        "Error      : 17.58%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    49.95 kg/hr   95% CI [45.1, 54.8]",
+        "Error      : 17.96%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "Estimated  :    22.00 kg/hr   95% CI [19.9, 24.1]",
+        "Error      : 16.43%   Wind: 3.3 m/s  Dir: 300\u00b0   Status: \u2714 converged",
+        "\u2714  Mean inversion error : 15.35%"
+      ]
+    }
+  ],
+  "reports_after_all": [
+    [
+      1,
+      3
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      3
+    ]
+  ],
+  "reports_still_linked": [
+    0,
+    0,
+    2
+  ],
+  "raw_after_runs": 342,
+  "attribution_rate_sum": 2125.02,
+  "inversions": 0,
+  "token_scheme": "Token",
+  "page_size_param": null,
+  "page_size": 50,
+  "trend": [
+    {
+      "month": "Dec 2026",
+      "emissions": 2125.02,
+      "detected": 171
+    }
+  ],
+  "fallback_points": 518,
+  "cli_no_llm": {
+    "llm_init_calls": 3,
+    "owner_calls": 3,
+    "report_write_calls": 3,
+    "metrics": {
+      "total_attributed": 5,
+      "mean_pinpoint_accuracy_m": 603.7,
+      "median_pinpoint_accuracy_m": 0.0,
+      "max_pinpoint_accuracy_m": 1707.1,
+      "pct_within_500m": 60.0,
+      "pct_within_1km": 60.0,
+      "high_confidence_pct": 60.0,
+      "total_emission_rate_kg_hr": 708.34
+    },
+    "solver_errors": [
+      3.71,
+      21.65,
+      14.54,
+      18.54,
+      13.75
+    ]
+  },
+  "notebook_missing": [
+    "featherless_model",
+    "featherless_base_url",
+    "featherless_api_key"
+  ],
+  "checks": "System check identified no issues (0 silenced).\nMigrations for 'api':\n  server\\api\\migrations\\0002_alter_detectedhotspot_priority_and_more.py\n    ~ Alter field priority on detectedhotspot\n    ~ Alter field attribution on inversionresult\nFound 0 test(s).\nSystem check identified no issues (0 silenced).\nLoading methane hotspots from D:\\Methane-Shadow-Hunter\\models\\dataset\\India_Methane_Hotspots.csv.."
+}

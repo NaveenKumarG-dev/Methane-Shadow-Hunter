@@ -1,0 +1,280 @@
+{
+  "csv": {
+    "total_hotspots": 171,
+    "severe_count": 25,
+    "moderate_count": 36,
+    "low_count": 110,
+    "max_count": 163,
+    "mean_count": 7.01,
+    "lon_range": [
+      69.25888343022767,
+      95.32921795076362
+    ],
+    "lat_range": [
+      9.872484972473542,
+      31.420074254220463
+    ],
+    "duplicates": 0,
+    "labels": {
+      "1": 171
+    },
+    "count_percentiles": {
+      "0.0": 1.0,
+      "0.25": 1.0,
+      "0.5": 2.0,
+      "0.75": 4.0,
+      "0.85": 8.0,
+      "0.95": 25.0,
+      "0.99": 126.8000000000003,
+      "1.0": 163.0
+    },
+    "std": 20.293579708000777,
+    "sum_count": 1198,
+    "ones": 74,
+    "seed_severity_disagrees": 56,
+    "outside_bbox": 0
+  },
+  "rasters": {
+    "India_Methane_Hotspot_Map.tif": {
+      "shape": [
+        295,
+        324
+      ],
+      "bands": 1,
+      "dtype": "uint8",
+      "crs": "EPSG:4326",
+      "affine": [
+        0.08983152841195215,
+        0.0,
+        68.09229853625973,
+        0.0,
+        -0.08983152841195215,
+        33.237665512422296
+      ],
+      "bounds": [
+        68.09229853625973,
+        6.737364630896412,
+        97.19771374173223,
+        33.237665512422296
+      ],
+      "nodata": "None",
+      "units": [
+        null
+      ],
+      "descriptions": [
+        "CH4_column_volume_mixing_ratio_dry_air"
+      ],
+      "mask_valid": 95580,
+      "n_finite": 95580,
+      "n_valid": 95580,
+      "nonzero": 522,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "mean": 0.005461393596986817,
+      "csv_in_bounds": 171,
+      "csv_valid": 171,
+      "csv_positive": 53,
+      "pearson_at_csv": 0.2347824862559526
+    },
+    "India_Methane_Map.tif": {
+      "shape": [
+        295,
+        324
+      ],
+      "bands": 1,
+      "dtype": "float64",
+      "crs": "EPSG:4326",
+      "affine": [
+        0.08983152841195215,
+        0.0,
+        68.09229853625973,
+        0.0,
+        -0.08983152841195215,
+        33.237665512422296
+      ],
+      "bounds": [
+        68.09229853625973,
+        6.737364630896412,
+        97.19771374173223,
+        33.237665512422296
+      ],
+      "nodata": "None",
+      "units": [
+        null
+      ],
+      "descriptions": [
+        "CH4_column_volume_mixing_ratio_dry_air"
+      ],
+      "mask_valid": 95580,
+      "n_finite": 31151,
+      "n_valid": 31151,
+      "nonzero": 31151,
+      "minimum": 1744.6103886806393,
+      "maximum": 1968.3098929095065,
+      "mean": 1923.6313306265552,
+      "csv_in_bounds": 171,
+      "csv_valid": 170,
+      "csv_positive": 170,
+      "pearson_at_csv": 0.19109263741690805
+    }
+  },
+  "inventory_sizes": {
+    "default_no_db": 122,
+    "explicit_demo_csv": 55
+  },
+  "sigma_2": [
+    {
+      "sigma": 2,
+      "threshold": 47.59300736921793,
+      "flagged": 5,
+      "tasked": 5,
+      "plumes": 5,
+      "critical": 4,
+      "critical_unflagged": 0,
+      "facilities": "default_no_db",
+      "radius_km": 5,
+      "total_attributed": 1,
+      "mean_pinpoint_accuracy_m": 4518.0,
+      "median_pinpoint_accuracy_m": 4518.0,
+      "max_pinpoint_accuracy_m": 4518.0,
+      "pct_within_500m": 0.0,
+      "pct_within_1km": 0.0,
+      "high_confidence_pct": 0.0,
+      "total_emission_rate_kg_hr": 239.66
+    },
+    {
+      "sigma": 2,
+      "threshold": 47.59300736921793,
+      "flagged": 5,
+      "tasked": 5,
+      "plumes": 5,
+      "critical": 4,
+      "critical_unflagged": 0,
+      "facilities": "explicit_demo_csv",
+      "radius_km": 5,
+      "total_attributed": 0
+    },
+    {
+      "sigma": 2,
+      "threshold": 47.59300736921793,
+      "flagged": 5,
+      "tasked": 5,
+      "plumes": 5,
+      "critical": 4,
+      "critical_unflagged": 0,
+      "facilities": "anchored",
+      "radius_km": 5,
+      "total_attributed": 5,
+      "mean_pinpoint_accuracy_m": 421.3,
+      "median_pinpoint_accuracy_m": 443.7,
+      "max_pinpoint_accuracy_m": 837.8,
+      "pct_within_500m": 80.0,
+      "pct_within_1km": 100.0,
+      "high_confidence_pct": 80.0,
+      "total_emission_rate_kg_hr": 708.34
+    }
+  ],
+  "invalid": {
+    "constant_counts": {
+      "total_analyzed": 171,
+      "above_threshold": 0,
+      "priority_1_critical": 0,
+      "priority_2_high": 0,
+      "priority_3_moderate": 171,
+      "threshold_sigma": 2.0,
+      "max_anomaly_score": 0.0
+    },
+    "missing_count": "ValueError: cannot convert float NaN to integer",
+    "empty": [],
+    "zero_coords_stac": {
+      "plume_id": "unknown",
+      "latitude": 0.0,
+      "longitude": 0.0,
+      "emission_rate_kg_hr": 0.0,
+      "emission_uncertainty": 0.0,
+      "plume_length_m": 0.0,
+      "wind_speed_ms": 3.0,
+      "wind_direction_deg": 0.0,
+      "acquisition_date": "",
+      "quality_flag": "good",
+      "sector": "oil_gas",
+      "source": "carbonmapper"
+    },
+    "polygon_square": {
+      "plume_id": "unknown",
+      "latitude": 20.4,
+      "longitude": 70.4,
+      "emission_rate_kg_hr": 0.0,
+      "emission_uncertainty": 0.0,
+      "plume_length_m": 0.0,
+      "wind_speed_ms": 3.0,
+      "wind_direction_deg": 0.0,
+      "acquisition_date": "",
+      "quality_flag": "good",
+      "sector": "oil_gas",
+      "source": "carbonmapper"
+    },
+    "null_geometry": "AttributeError: 'NoneType' object has no attribute 'get'",
+    "short_fit": "UnboundLocalError: cannot access local variable 'j' where it is not associated with a value",
+    "zero": "InversionResult(estimated_Q_kg_hr=35.9997, estimated_Q_kg_s=0.00999993, estimated_source_x=0.0, estimated_source_y=0.0, true_Q_kg_hr=None, error_pct=None, confidence_interval=(np.float64(0.0), np.float64(1.8664939902913459e+25)), final_loss=0.0, n_iterations=501, converged=True)",
+    "one_nan": "InversionResult(estimated_Q_kg_hr=nan, estimated_Q_kg_s=nan, estimated_source_x=nan, estimated_source_y=nan, true_Q_kg_hr=None, error_pct=None, confidence_interval=(nan, nan), final_loss=nan, n_iterations=3001, converged=False)"
+  },
+  "mock_s5p": {
+    "rows": [
+      {
+        "ch4_val": 1816.0,
+        "count": 48,
+        "severity": "Low"
+      },
+      {
+        "ch4_val": 1818.0,
+        "count": 54,
+        "severity": "Low"
+      },
+      {
+        "ch4_val": 1821.0,
+        "count": 63,
+        "severity": "Moderate"
+      },
+      {
+        "ch4_val": 1826.0,
+        "count": 78,
+        "severity": "Moderate"
+      },
+      {
+        "ch4_val": 1831.0,
+        "count": 93,
+        "severity": "Moderate"
+      },
+      {
+        "ch4_val": 1841.0,
+        "count": 122,
+        "severity": "Severe"
+      },
+      {
+        "ch4_val": 1880.0,
+        "count": 200,
+        "severity": "Severe"
+      }
+    ],
+    "post_filter": {
+      "total_analyzed": 7,
+      "above_threshold": 0,
+      "priority_1_critical": 0,
+      "priority_2_high": 0,
+      "priority_3_moderate": 7,
+      "threshold_sigma": 2.0,
+      "max_anomaly_score": 1.994
+    }
+  },
+  "reports": {
+    "n": 14,
+    "+ synthetic": 11,
+    "+ carbonmapper": 3,
+    "SYN-": 11,
+    "2024-06-15": 11,
+    "Detailed LLM": 7,
+    "Facility Owner Intelligence": 1,
+    "GWP-20": 14
+  }
+}

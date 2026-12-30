@@ -1,0 +1,99 @@
+{
+  "grid": {
+    "same_grid": true,
+    "nan": 64429,
+    "positive_without_finite_value": 0,
+    "components_4_8": [
+      104,
+      91
+    ],
+    "min_positive_mask_ch4": 1951.0294990985385,
+    "max_outside_positive_mask_ch4": 1951.0153807363158,
+    "unique_csv_cells": 171,
+    "positive_among_top_5": 4,
+    "top5_counts": [
+      163,
+      145,
+      119,
+      71,
+      65
+    ],
+    "top5_lat_lon": [
+      [
+        27.356,
+        70.092
+      ],
+      [
+        28.828,
+        74.957
+      ],
+      [
+        21.268,
+        86.67
+      ],
+      [
+        26.484,
+        80.308
+      ],
+      [
+        28.508,
+        77.401
+      ]
+    ],
+    "top5_count_fraction": 0.4699499165275459
+  },
+  "leave_max_out_flags_2sigma": 4,
+  "forward_test": {
+    "centre_1km": 2.202823334226103e-07,
+    "reflection_symmetry": true,
+    "inverse_wind": true,
+    "far_upwind_zero": true
+  },
+  "distance_1deg_at_equator": 111.19492664455873,
+  "replicates": [
+    {
+      "classes": "CC",
+      "mean_ape": 2.821,
+      "sd": 4.047912488831914,
+      "median_ape": 1.52,
+      "max_ape": 20.54,
+      "mean_signed_error": 2.1744066666666666,
+      "median_origin_error": 1.7075,
+      "covered": 30,
+      "mean_fixed_ls_ape": 1.2020333333333335,
+      "converged": 30
+    },
+    {
+      "classes": "CD",
+      "mean_ape": 23.060666666666666,
+      "sd": 7.196719527258443,
+      "median_ape": 24.3,
+      "max_ape": 35.64,
+      "mean_signed_error": -23.061176666666665,
+      "median_origin_error": 52.916,
+      "covered": 12,
+      "mean_fixed_ls_ape": 33.64866666666667,
+      "converged": 30
+    },
+    {
+      "classes": "DD",
+      "mean_ape": 2.3806666666666674,
+      "sd": 3.4984547656253095,
+      "median_ape": 1.4249999999999998,
+      "max_ape": 18.34,
+      "mean_signed_error": 1.6775466666666659,
+      "median_origin_error": 1.0979999999999999,
+      "covered": 30,
+      "mean_fixed_ls_ape": 1.1944666666666668,
+      "converged": 30
+    }
+  ],
+  "paired_delta_and_ci": [
+    20.23966666666667,
+    16.718441666666664,
+    23.456783333333327
+  ],
+  "sweep": "                               APE                 covered equals_30pct_band converged\n                              mean  median     max     sum               sum       sum\ndesign      generate_class                                                            \napi         C               25.258  25.435   38.88       4                10        10\n            D                3.041   2.535   14.90      10                10        10\napi_control C                2.319   1.360    7.47      10                10        10\ncli         C               22.968  27.200   34.90       4                10        10\n            D                7.956   5.125   31.37      10                10        10\nhigh_noise  D               48.582  27.840  242.04       6                10        10\nnoiseless   D                0.031   0.000    0.24      10                10        10\nwind_bias   D               51.989  50.045   72.35       0                10        10",
+  "actual_mean_ape_worker": 19.902,
+  "distinct_report_plume_ids": 10
+}
