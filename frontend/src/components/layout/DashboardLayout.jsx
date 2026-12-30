@@ -71,8 +71,13 @@ const DashboardLayout = () => {
   }, [])
 
   // Issue #10: Logout handler
-  const handleLogout = () => {
-    authService.logout()
+  const handleLogout = async () => {
+    try {
+      await authService.logout()
+    } catch {
+      window.alert('Could not confirm sign-out. Please retry.')
+      return
+    }
     navigate('/login')
   }
 
@@ -271,7 +276,7 @@ const DashboardLayout = () => {
                 <div className="w-8 h-8 rounded-full bg-accent-green/20 flex items-center justify-center">
                   <User className="w-4 h-4 text-accent-green" />
                 </div>
-                <span className="hidden sm:block text-sm text-gray-300">{currentUser?.username || 'Admin'}</span>
+                <span className="hidden sm:block text-sm text-gray-300">{currentUser?.username || ''}</span>
                 <ChevronDown className="w-4 h-4 text-gray-500" />
               </button>
 

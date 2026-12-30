@@ -81,7 +81,7 @@ const Signup = () => {
     setErrors({})
 
     try {
-      const data = await authService.register({
+      await authService.register({
         username: form.username.trim(),
         email: form.email.trim(),
         password: form.password,
@@ -89,7 +89,6 @@ const Signup = () => {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
       })
-      authService.saveAuth(data)
       toast.success('Your account has been created. Welcome aboard!', 'Registration Successful')
       navigate('/dashboard')
     } catch (err) {

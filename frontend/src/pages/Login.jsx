@@ -54,7 +54,6 @@ const Login = () => {
         username: form.username.trim(),
         password: form.password,
       })
-      authService.saveAuth(data)
       toast.success(`Welcome back, ${data.user.username}!`, 'Login Successful')
       navigate('/dashboard')
     } catch (err) {

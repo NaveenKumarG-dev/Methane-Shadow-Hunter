@@ -1,41 +1,13 @@
 import axios from 'axios'
 
-/**
- * API Service – wired to Django REST Framework backend
- * Base URL: http://localhost:8000/api
- */
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
-
+// Same-origin session cookies only. Never read identity from browser storage.
 const apiClient = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: '/api',
   timeout: 30000,
+  xsrfCookieName: 'csrftoken',
+  xsrfHeaderName: 'X-CSRFToken',
   headers: { 'Content-Type': 'application/json' },
 })
-
-// ─── Request / Response interceptors ─────────────────────────────────────
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('authToken')
-    if (token) config.headers.Authorization = `Bearer ${token}`
-    return config
-  },
-  (error) => Promise.reject(error),
-)
-
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('authToken')
-      // Issue #7: Auto-redirect to login on 401 (token expired / invalid)
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/signup') {
-        window.location.href = '/login'
-      }
-    }
-    return Promise.reject(error)
-  },
-)
 
 // ─── Helper: unwrap paginated DRF response ───────────────────────────────
 const unwrap = (res) => {
@@ -260,33 +232,37 @@ export const geeService = {
 }
 
 // ─── Authentication ──────────────────────────────────────────────────────
+let principal = null
+let generation = 0
+
+async function refresh() {
+  const version = ++generation
+  principal = null
+  const { data } = await apiClient.get('/auth/session/')
+  if (generation === version) principal = data.user ?? null
+  return principal
+}
+
+async function changeSession(action, body) {
+  await refresh() // mint a CSRF cookie before anonymous POSTs too
+  generation++
+  principal = null
+  const response = await apiClient.post('/auth/' + action + '/', body)
+  principal = response.data.user ?? null
+  if (typeof window !== 'undefined' && window.BroadcastChannel) {
+    const channel = new BroadcastChannel('session-changed')
+    channel.postMessage('refresh')
+    channel.close()
+  }
+  return response.data
+}
+
 export const authService = {
-  register: async ({ username, email, password, confirm_password, first_name, last_name }) => {
-    const res = await apiClient.post('/auth/register/', {
-      username, email, password, confirm_password, first_name, last_name,
-    })
-    return res.data
-  },
-  login: async ({ username, password }) => {
-    const res = await apiClient.post('/auth/login/', { username, password })
-    return res.data
-  },
-  /** Save token + user info to localStorage */
-  saveAuth: (data) => {
-    localStorage.setItem('authToken', data.token)
-    localStorage.setItem('authUser', JSON.stringify(data.user))
-  },
-  /** Clear session */
-  logout: () => {
-    localStorage.removeItem('authToken')
-    localStorage.removeItem('authUser')
-  },
-  /** Check if user is logged in */
-  isAuthenticated: () => !!localStorage.getItem('authToken'),
-  /** Get stored user */
-  getUser: () => {
-    try { return JSON.parse(localStorage.getItem('authUser')) } catch { return null }
-  },
+  register: (form) => changeSession('register', form),
+  login: ({ username, password }) => changeSession('login', { username, password }),
+  logout: () => changeSession('logout', {}),
+  refresh,
+  getUser: () => principal,
 }
 
 export default apiClient
