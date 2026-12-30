@@ -68,6 +68,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'server.urls'
+TEST_RUNNER = 'server.runner.RequiredRunner'
 
 TEMPLATES = [
     {
