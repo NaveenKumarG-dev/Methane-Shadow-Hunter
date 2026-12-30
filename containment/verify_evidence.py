@@ -1,0 +1,84 @@
+"""Read-only verification for the custodian. Prints counts, never row contents."""
+import argparse
+from collections import Counter
+import csv
+import json
+
+from ledger import reconstruct
+from snapshot import PRIVATE, ROOT, TABLES, database_copy, digest
+
+PIN = "203d57c3b2c3d2a28eacea7f93b123f92bdc62d8c10d022cf7d478036a9efdb5"
+
+
+def require(condition, description):
+    if not condition:
+        raise RuntimeError(description)
+
+
+def check_reconstruction():
+    # Small synthetic copy exercises anomalies absent from the original snapshot.
+    fixture = {name: [] for name in TABLES}
+    fixture["pipeline_runs"] = [{"id": i, "status": "running"} for i in (1, 2)]
+    fixture["facilities"] = [{"id": 1, "facility_id": "duplicate"}] * 2
+    fixture["detected_hotspots"] = [{"id": 1, "hotspot_id": "fixture",
+                                     "pipeline_run_id": 1, "source_hotspot_id": None}]
+    fixture["tasking_requests"] = [{"id": 1, "request_id": "fixture",
+                                     "pipeline_run_id": 2, "hotspot_id": 1}]
+    fixture["inversion_results"] = [{"id": 1, "pipeline_run_id": 2, "attribution_id": 999}]
+    issues = Counter(row[0] for row in reconstruct(fixture)["issues"])
+    require(issues == {"duplicate": 2, "unlinked": 1, "foreign_run": 1, "orphan": 1},
+            "Ledger classification failed")
+    print("Synthetic ledger passed duplicate, null, cross-run and orphan checks.")
+
+
+def verify(compare_local):
+    raw = (PRIVATE / "manifest.json").read_bytes()
+    require(digest(raw) == PIN, "Manifest digest mismatch")
+    manifest = json.loads(raw)
+    original = PRIVATE / "original"
+    files = manifest["files"]
+    require(len(files) == 146, "File count mismatch")
+    for name, sha in files.items():
+        require(digest((original / name).read_bytes()) == sha, "Archived bytes changed")
+        if name.startswith(("audit/", "reports/", "documentations/", "models/dataset/")):
+            require(digest((ROOT / name).read_bytes()) == sha, "Original evidence changed")
+    with (original / "audit/inventory.csv").open(encoding="utf8") as stream:
+        inventory = list(csv.DictReader(stream))
+    require(len(inventory) == 116 and all(files[row["path"]] == row["sha256"] for row in inventory),
+            "Original inventory mismatch")
+    history = (PRIVATE / "history.json").read_bytes()
+    require(digest(history) == manifest["database"]["sha256"], "Snapshot digest mismatch")
+    tables = json.loads(history)
+    require(set(tables) == set(TABLES), "Table set mismatch")
+    require({name: len(rows) for name, rows in tables.items()} == manifest["database"]["counts"],
+            "Database count mismatch")
+    ledger = reconstruct(tables)
+    require(ledger == json.loads((PRIVATE / "ledger.json").read_bytes()), "Ledger differs")
+    drafts = {path.relative_to(ROOT).as_posix(): digest(path.read_bytes())
+              for path in (ROOT / "reports").glob("*.md")}
+    require(len(drafts) == 14, "File draft count changed")
+    for row in tables["audit_reports"]:
+        drafts[f"audit_reports/{row['id']}"] = digest(row["report_markdown"].encode())
+    require(len(drafts) == len(manifest["drafts"]) == 25, "Draft count mismatch")
+    require(all(row["disposition"] == "quarantine" for row in manifest["drafts"])
+            and {r["source"]: r["sha256"] for r in manifest["drafts"]} == drafts,
+            "Missing draft, digest or quarantine disposition")
+    print("Snapshot UTC", manifest["utc"])
+    print("Verified archived files", len(files), "inventory", len(inventory), "drafts", len(drafts))
+    print("Rows", manifest["database"]["counts"])
+    print("Running at capture", ledger["running_at_snapshot"])
+    print("Link exceptions", dict(Counter(row[0] for row in ledger["issues"])))
+    if compare_local:
+        current = json.dumps(database_copy(), default=str, sort_keys=True).encode()
+        require(current == history, "Local database differs from snapshot")
+        print("All nine current table exports match the pre-change capture byte for byte.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compare-local", action="store_true", help="Read local InnoDB tables again")
+    parser.add_argument("--fixtures-only", action="store_true", help="No private data needed")
+    args = parser.parse_args()
+    check_reconstruction()
+    if not args.fixtures_only:
+        verify(args.compare_local)
