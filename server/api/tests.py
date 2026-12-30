@@ -317,6 +317,12 @@ class AcquisitionHoldTests(SimpleTestCase):
                 self.check_unavailable(lambda: client.fetch_hotspots_gee((68, 6, 97, 37)), "gee", reason)
             info.side_effect = [1, TimeoutError()]
             self.check_unavailable(lambda: client.fetch_hotspots_gee((68, 6, 97, 37)), "gee", "failed")
+            sample = {"geometry": {"coordinates": [75, 20]}, "properties": {band: 1900}}
+            for reason, values in (("failed", [TimeoutError()]), ("empty", [0]),
+                                   ("malformed", ["unknown"]),
+                                   ("unsupported_product", [1, stats, {"features": [sample]}])):
+                info.side_effect = values
+                self.check_unavailable(lambda: client.fetch_hotspots_gee((68, 6, 97, 37)), "gee", reason)
             csv.assert_not_called()
 
     def test_unavailable_inventory_never_seeds_sites(self):

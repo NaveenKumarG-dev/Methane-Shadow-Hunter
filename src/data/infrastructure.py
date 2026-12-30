@@ -36,8 +36,8 @@ class InfrastructureDB:
     
     Supports:
     1. Loading from Django Facility table (database-first)
-    2. Loading from CSV/GeoJSON fallback files
-    3. Synthetic facility generation for emergency fallback
+    2. Explicit file selection
+    3. Separate simulation fixtures with no automatic substitution
     """
 
     # Known Indian O&G infrastructure regions (approximate)

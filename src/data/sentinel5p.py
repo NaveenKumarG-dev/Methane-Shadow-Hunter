@@ -163,12 +163,14 @@ class Sentinel5PClient:
 
         try:
             img_count = self._gee_getinfo_with_retry(collection.size())
-            print(f"[S5P] GEE collection image count in window: {img_count}")
-            self.last_fetch_debug["gee_image_count"] = int(img_count)
         except Exception as exc:
-            print(f"[S5P] Could not read GEE collection size: {exc}")
-            self.last_fetch_debug["gee_image_count_error"] = str(exc)
-        
+            raise AcquisitionUnavailable("gee", "failed") from exc
+        if type(img_count) is not int or img_count < 0:
+            raise AcquisitionUnavailable("gee", "malformed")
+        if img_count == 0:
+            raise AcquisitionUnavailable("gee", "empty")
+        self.last_fetch_debug["gee_image_count"] = img_count
+
         # Calculate mean CH4 over the period
         mean_img = collection.mean().clip(region)
         
@@ -219,7 +221,6 @@ class Sentinel5PClient:
             raise AcquisitionUnavailable("gee", "malformed")
         if not points["features"]:
             raise AcquisitionUnavailable("gee", "empty")
-        data = []
         for f in points["features"]:
             try:
                 coords = f["geometry"]["coordinates"]
@@ -229,42 +230,10 @@ class Sentinel5PClient:
             except (KeyError, TypeError, ValueError, IndexError) as exc:
                 raise AcquisitionUnavailable("gee", "malformed") from exc
 
-            # Synthesize a 'count' metric since GEE just gives concentration.
-            # Convert the standard deviation deviation back into a synthetic count to match offline logic
-            sigma_val = (val - ch4_mean) / ch4_std if ch4_std > 0 else 0
-            
-            # Map sigma (typically 2 to 5) to a count range ~ 50 to 150
-            synthesized_count = int(max(10, min(200, sigma_val * 30)))
-            
-            if synthesized_count > 120: 
-                sev = "Severe"
-            elif synthesized_count > 60:
-                sev = "Moderate"
-            else:
-                sev = "Low"
-                
-            data.append({
-                'longitude': coords[0],
-                'latitude': coords[1],
-                'count': synthesized_count,
-                'severity': sev,
-                'ch4_val': val
-            })
-            
-        df = pd.DataFrame(data)
-        self.last_fetch_debug.update(
-            {
-                "resolved_source": "gee_live",
-                "hotspot_rows": int(len(df)),
-                "count_range": (int(df['count'].min()), int(df['count'].max())),
-            }
-        )
-        print(
-            "[S5P] Final hotspot dataset source=gee_live "
-            f"rows={len(df)} count_range=({int(df['count'].min())}, {int(df['count'].max())})"
-        )
-        return df
-        
+        # Concentrations do not satisfy the legacy event-count contract.
+        # Hold even valid samples until a separate product is validated.
+        raise AcquisitionUnavailable("gee", "unsupported_product")
+
     def get_summary_stats_from_df(self, df: pd.DataFrame) -> dict:
         """Return summary statistics directly from a DataFrame."""
         if df.empty:
@@ -294,12 +263,10 @@ class Sentinel5PClient:
     # Local dataset loading
     # ------------------------------------------------------------------
 
-    def load_hotspots_csv(self, reason: Optional[str] = None) -> pd.DataFrame:
+    def load_hotspots_csv(self) -> pd.DataFrame:
         """Load India_Methane_Hotspots.csv, parse geometry, add severity."""
         csv_path = self.dataset_dir / "India_Methane_Hotspots.csv"
         logging.info('Loading offline hotspot fixture')
-        if reason:
-            print(f"[S5P] CSV fallback reason: {reason}")
         df = pd.read_csv(csv_path)
 
         # Parse .geo JSON → lon/lat
@@ -333,8 +300,7 @@ class Sentinel5PClient:
         self.last_fetch_debug.update(
             {
                 "resolved_source": "bundled_csv",
-                "fallback_used": bool(reason),
-                "fallback_reason": reason,
+                "fallback_used": False,
                 "csv_path": str(csv_path),
                 "hotspot_rows": int(len(df)),
                 "count_range": (int(df['count'].min()), int(df['count'].max())),
