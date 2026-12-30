@@ -73,7 +73,10 @@ class ServiceHoldTests(SimpleTestCase):
 
         for _ in range(3):
             for view in (views.DashboardSummaryView(), views.DashboardTrendView()):
-                self.assertEqual(view.get(None).status_code, 503)
+                result = view.get(None)
+                self.assertEqual(result.status_code, 503)
+                self.assertNotIn("total_emissions", result.data)
+                self.assertNotIn("events", result.data)
             result = views.heatmap_fallback(APIRequestFactory().get("/"))
             self.assertEqual(result.status_code, 503)
             self.assertNotIn("points", result.data)
@@ -177,8 +180,94 @@ class PipelineHoldTests(SimpleTestCase):
         self.assertEqual(cli["reason"], "simulation_failed")
         self.assertNotIn("private failure", str(cli))
         self.assertEqual(_run_pipeline_background(1, "demo")["status"], "unavailable")
-        for path in ("/api/pipeline-runs/1/", "/api/inversions/accuracy/"):
-            self.assertEqual(self.client.get(path, secure=True).json()["status"], "unavailable")
+        with self.assertLogs("django.request", level="ERROR"):
+            for path in ("/api/pipeline-runs/1/", "/api/inversions/accuracy/"):
+                self.assertEqual(self.client.get(path, secure=True).json()["status"], "unavailable")
+
+    def test_replayed_rate_nearest_match_and_draft_cannot_leave_hold(self):
+        from api.views import _run_pipeline_background
+        from src.containment import resolve_policy, unavailable
+        from src.pipeline import MethaneHunterPipeline
+
+        fixture = {
+            "mode": "live", "use_llm": True, "emission_rate_kg_hr": 10000,
+            "facility_name": "Private fixture", "distance_km": 0,
+            "report": "unsupported exceedance", "approved": True,
+        }
+        with (
+            self.assertLogs("django.request", level="ERROR"),
+            patch("src.data.carbonmapper.CarbonMapperClient.search_plumes",
+                  return_value=[fixture]) as provider,
+            patch("src.plume.inversion.PlumeInverter.invert") as fit,
+            patch("api.models.AuditReport.objects.create") as save,
+            patch("threading.Thread.start") as enqueue,
+            patch("requests.sessions.Session.send") as send,
+        ):
+            for _ in range(3):
+                for url in ("/api/pipeline/trigger/", "/api/reports/", "/api/attributions/",
+                            "/api/dashboard/trend/", "/api/geojson/attributions/"):
+                    response = self.client.post(url, fixture, content_type="application/json", secure=True)
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.json(), unavailable(resolve_policy("blocked")))
+                self.assertEqual(MethaneHunterPipeline(False, True).run(),
+                                 unavailable(resolve_policy("blocked")))
+                self.assertEqual(_run_pipeline_background(1, "live", True),
+                                 unavailable(resolve_policy("blocked"), "shared_history_paused"))
+            for spy in (provider, fit, save, enqueue, send):
+                spy.assert_not_called()
+
+    def test_real_demo_and_stale_clients_cannot_enrich_or_persist(self):
+        from api.views import _run_pipeline_background
+        from src.agent.gemini_service import GeminiSearchService, _duckduckgo_search
+        from src.agent.reporting_agent import ComplianceAuditAgent
+        from src.containment import ContainmentError
+        from src.pipeline import MethaneHunterPipeline
+        from unittest.mock import Mock
+        from types import SimpleNamespace
+        import os
+        import sys
+
+        # Substitute the SDKs at their lazy import boundary. Count both attempted
+        # construction and calls on the returned clients, including fallbacks.
+        libraries = {name: Mock() for name in (
+            "langchain_ollama", "langchain_google_genai", "ddgs", "duckduckgo_search",
+        )}
+        high = SimpleNamespace(converged=True, estimated_Q_kg_hr=10000, error_pct=0)
+        with (
+            patch.dict(sys.modules, libraries),
+            patch.dict(os.environ, {"GEMINI_SEARCH_THRESHOLD_KG_HR": "0"}),
+            patch("src.plume.inversion.PlumeInverter.invert", return_value=high) as fit,
+            patch("requests.sessions.Session.send") as http,
+            patch("twilio.rest.Client") as sms,
+            patch("api.models.InversionResult.objects.create") as save,
+            patch("src.data.sentinel5p.Sentinel5PClient.initialize_gee") as gee,
+        ):
+            for provider in ("ollama", "gemini", "forbidden", ""):
+                os.environ["LLM_PROVIDER"] = provider
+                for mode in ("demo", "live"):
+                    run = MethaneHunterPipeline(mode == "demo", True).run()
+                    worker = _run_pipeline_background(1, mode, True)
+                    self.assertEqual(run["policy"], worker["policy"])
+                    self.assertEqual(run["status"], "unavailable")
+                    self.assertNotIn("10000", str(run))
+                    if mode == "demo":
+                        self.assertEqual(run["simulation"]["source"], "simulation_only")
+                for call in (
+                    lambda: GeminiSearchService("", provider=provider),
+                    lambda: ComplianceAuditAgent(llm_provider=provider),
+                    lambda: GeminiSearchService.search_facility_owner(None, "fixture"),
+                    lambda: GeminiSearchService.search_industry_compliance(None, "fixture"),
+                    lambda: _duckduckgo_search("fixture"),
+                    lambda: ComplianceAuditAgent.generate_batch_reports(None, [high]),
+                ):
+                    with self.assertRaises(ContainmentError):
+                        call()
+            self.assertEqual(fit.call_count, 4)
+            for call in fit.call_args_list:
+                self.assertFalse(any("true" in key or "target" in key for key in call.kwargs))
+            for spy in (*libraries.values(), http, sms, save, gee):
+                self.assertEqual(spy.mock_calls, [])
+
 
 class AcquisitionHoldTests(SimpleTestCase):
     def check_unavailable(self, operation, source, reason):

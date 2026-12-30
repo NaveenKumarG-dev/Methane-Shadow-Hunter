@@ -110,6 +110,7 @@ class GeminiSearchService:
     # Public search methods
     # ------------------------------------------------------------------
 
+    @suspended
     def search_facility_owner(
         self,
         facility_name: str,
@@ -148,6 +149,7 @@ class GeminiSearchService:
 
         return self._run_search(query, context="facility owner intelligence")
 
+    @suspended
     def search_industry_compliance(
         self,
         operator: str,
