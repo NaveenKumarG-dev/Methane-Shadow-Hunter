@@ -1,16 +1,14 @@
 """
 Centralized configuration for Methane Shadow Hunter.
-Loads from .env file and provides typed access to all settings.
+Loads from the process environment and provides typed access to all settings.
 """
 
 import os
 from pathlib import Path
 from dataclasses import dataclass, field
-from dotenv import load_dotenv
 
-# Load .env from src directory
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(Path(__file__).resolve().parent / ".env")
 
 DATASET_DIR = PROJECT_ROOT / "models" / "dataset"
 
@@ -23,7 +21,7 @@ class Config:
     use_demo_data: bool = True
 
     # --- CarbonMapper ---
-    carbonmapper_token: str = ""
+    carbonmapper_token: str = field(default="", repr=False)
     carbonmapper_stac_url: str = "https://api.carbonmapper.org/api/v1/stac/"
 
     # --- LLM Provider switch ---
@@ -38,7 +36,7 @@ class Config:
     # --- Search enrichment config ---
     # Gemini keys/model are used when LLM_PROVIDER=gemini.
     # When LLM_PROVIDER=ollama, search enrichment uses DuckDuckGo + Ollama.
-    gemini_api_key: str = ""
+    gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-2.0-flash"
     # Minimum emission rate (kg/hr) that triggers web-search enrichment
     gemini_search_threshold_kg_hr: float = 25.0

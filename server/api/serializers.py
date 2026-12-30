@@ -139,7 +139,7 @@ class AuditReportListSerializer(serializers.ModelSerializer):
 class PipelineRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = PipelineRun
-        fields = '__all__'
+        exclude = ("error_message",)
 
 
 class PipelineRunDetailSerializer(serializers.ModelSerializer):
@@ -150,7 +150,7 @@ class PipelineRunDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PipelineRun
-        fields = '__all__'
+        exclude = ("error_message",)
 
 
 # ─── Dashboard / Summary ───────────────────────────────────────────────────

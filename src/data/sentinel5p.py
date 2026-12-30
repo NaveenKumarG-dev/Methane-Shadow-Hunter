@@ -66,21 +66,8 @@ class Sentinel5PClient:
     # ------------------------------------------------------------------
 
     def initialize_gee(self):
-        """Initialize Google Earth Engine."""
-        if not self._gee_initialized:
-            # Silence googleapiclient's noisy retry WARNING logs
-            logging.getLogger('googleapiclient.http').setLevel(logging.ERROR)
-            print("[S5P] Initializing Earth Engine client (project=ardent-fusion-445310-r2)")
-            try:
-                ee.Initialize(project='ardent-fusion-445310-r2')
-                print("[S5P] Earth Engine initialization succeeded")
-            except Exception as e:
-                print(f"[S5P] Earth Engine initialize failed: {e}")
-                print("[S5P] Earth Engine not authenticated. Initiating authentication...")
-                ee.Authenticate()
-                ee.Initialize(project='ardent-fusion-445310-r2')
-                print("[S5P] Earth Engine authentication + initialization succeeded")
-            self._gee_initialized = True
+        """A held process must never start an interactive account flow."""
+        raise AcquisitionUnavailable("gee", "disabled")
 
     # ------------------------------------------------------------------
     # GEE retry helper
@@ -131,6 +118,8 @@ class Sentinel5PClient:
         """Never substitute the bundled fixture for an unavailable acquisition."""
         try:
             self.initialize_gee()
+        except AcquisitionUnavailable:
+            raise
         except Exception as exc:
             raise AcquisitionUnavailable("gee", "failed") from exc
 

@@ -13,7 +13,6 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -22,20 +21,12 @@ PROJECT_ROOT = BASE_DIR.parent  # d:\Methane-Shadow-Hunter
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
-# Load .env from server directory
-load_dotenv(BASE_DIR / ".env")
+from src.runtime import Runtime
 
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() in ('true', '1', 'yes')
-
-ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+runtime = Runtime.from_env(os.environ)
+SECRET_KEY = runtime.secret_key
+DEBUG = False
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 
 
 # Application definition
@@ -57,6 +48,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'server.diagnostics.correlate',
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -142,7 +134,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': int(os.getenv('DRF_PAGE_SIZE', '50')),
+    'PAGE_SIZE': runtime.page_size,
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
@@ -186,58 +178,23 @@ if not DEBUG:
 
 # ─── CORS (React frontend) ─────────────────────────────────────────────────
 
-CORS_ALLOWED_ORIGINS = os.getenv(
-    'CORS_ALLOWED_ORIGINS',
-    'http://localhost:5173',
-).split(',')
+CORS_ALLOWED_ORIGINS = []
+CORS_ALLOW_CREDENTIALS = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Strict"
+CSRF_COOKIE_SAMESITE = "Strict"
+SESSION_COOKIE_AGE = 1800
 
-CORS_ALLOW_CREDENTIALS = True
-
-
-# ─── Dataset path (for seed command) ───────────────────────────────────────
-
-DATASET_DIR = PROJECT_ROOT / 'models' / 'dataset'
-
-
-# ─── Logging ───────────────────────────────────────────────────────────────
+DATASET_DIR = PROJECT_ROOT / "models" / "dataset"
 
 LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'verbose': {
-            'format': '[{asctime}] {levelname} {name}: {message}',
-            'style': '{',
-        },
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"safe": {"()": "server.diagnostics.SafeFormatter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "safe"}},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
+        for name in ("django", "django.server", "api")
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'verbose',
-        },
-    },
-    'loggers': {
-        # Show WARNING+ from all Django/DRF internals
-        'django': {
-            'handlers': ['console'],
-            'level': 'WARNING',
-            'propagate': False,
-        },
-        # Show DEBUG+ from our own api app (GEE calls, fallback, etc.)
-        'api': {
-            'handlers': ['console'],
-            'level': 'DEBUG',
-            'propagate': False,
-        },
-    },
-    'root': {
-        'handlers': ['console'],
-        'level': 'WARNING',
-    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
 }
-
-# ─── Twilio SMS Alert Configuration ──────────────────────────────────────────
-TWILIO_ACCOUNT_SID    = os.getenv('TWILIO_ACCOUNT_SID', '')
-TWILIO_AUTH_TOKEN     = os.getenv('TWILIO_AUTH_TOKEN', '')
-TWILIO_PHONE_NUMBER   = os.getenv('TWILIO_PHONE_NUMBER', '')
-TWILIO_ALERT_RECIPIENT = os.getenv('TWILIO_ALERT_RECIPIENT', '')
