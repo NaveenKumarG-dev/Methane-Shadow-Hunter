@@ -17,10 +17,9 @@ import {
   Building2,
   Sparkles,
 } from 'lucide-react'
-import { geeService, geojsonService, facilitiesService, heatmapFallbackService, detectedHotspotsService } from '../services/api'
+import { geeService, geojsonService, facilitiesService, detectedHotspotsService } from '../services/api'
 import { StatusBadge } from '../components/ui/AlertCard'
 import HeatmapLayer from '../components/map/HeatmapLayer'
-import { mockHeatmapPoints } from '../data/mockData'
 
 // ─── Leaflet marker icons ────────────────────────────────────────────────
 
@@ -391,177 +390,13 @@ const LiveMap = () => {
   const [isLocating, setIsLocating] = useState(false)
   const [flyToTrigger, setFlyToTrigger] = useState(0)
 
-  // ── Fetch heatmap data: GEE + DB fallback fire in parallel ──────────
-
-  const fetchHeatmapData = useCallback(async () => {
-    setIsLoadingHeatmap(true)
-    setHeatmapError(null)
-
-    if (anomalyMode) {
-      try {
-        const now = new Date()
-        const start = new Date(now)
-        start.setDate(now.getDate() - 30)
-        const fmt = (d) => d.toISOString().slice(0, 10)
-
-        const [anomalyRes, tileRes, detectedRes] = await Promise.allSettled([
-          geeService.getHotspots(fmt(start), fmt(now), 1000, 20000),
-          geeService.getCH4Tiles(30),
-          detectedHotspotsService.getAll({ ordering: '-anomaly_score', page_size: 1000 }),
-        ])
-
-        if (tileRes.status === 'fulfilled' && tileRes.value?.tile_url) {
-          setGeeTileUrl(tileRes.value.tile_url)
-        }
-
-        if (anomalyRes.status === 'fulfilled' && Array.isArray(anomalyRes.value?.hotspots) && anomalyRes.value.hotspots.length > 0) {
-          const hotspots = anomalyRes.value.hotspots
-          const maxSigma = Math.max(...hotspots.map((h) => Number(h.anomaly_score || 0)), 1)
-          const points = hotspots.map((h) => {
-            const sigma = Number(h.anomaly_score || 0)
-            const intensity = Math.max(0.15, Math.min(1, sigma / maxSigma))
-            return [Number(h.latitude), Number(h.longitude), intensity]
-          })
-          setHeatmapPoints(points)
-          setHeatmapStats({
-            mean: anomalyRes.value?.stats?.mean,
-            std: anomalyRes.value?.stats?.std,
-            min: anomalyRes.value?.stats?.min,
-            max: anomalyRes.value?.stats?.max,
-            count: hotspots.length,
-          })
-          setIsLoadingHeatmap(false)
-          return
-        }
-
-        if (detectedRes.status === 'fulfilled' && Array.isArray(detectedRes.value) && detectedRes.value.length > 0) {
-          const rows = detectedRes.value.filter((h) => h.latitude && h.longitude)
-          const maxSigma = Math.max(...rows.map((h) => Number(h.anomaly_score || 0)), 1)
-          const points = rows.map((h) => {
-            const sigma = Number(h.anomaly_score || 0)
-            const intensity = Math.max(0.15, Math.min(1, sigma / maxSigma))
-            return [Number(h.latitude), Number(h.longitude), intensity]
-          })
-          setHeatmapPoints(points)
-          setHeatmapStats({ count: points.length })
-          setIsLoadingHeatmap(false)
-          return
-        }
-
-        setHeatmapPoints([])
-        setHeatmapStats({ count: 0 })
-        setHeatmapError('No anomaly points available for the selected period.')
-      } catch (err) {
-        setHeatmapError('Failed to load anomaly heatmap.')
-        setHeatmapPoints([])
-        setHeatmapStats({ count: 0 })
-      } finally {
-        setIsLoadingHeatmap(false)
-      }
-      return
-    }
-
-    if (import.meta.env.DEV) {
-      console.groupCollapsed('%c[Heatmap] fetchHeatmapData started', 'color:#22d3ee;font-weight:bold')
-      console.log('[Heatmap] Firing 3 requests in parallel:')
-      console.log('  → GEE heatmap  : GET /api/gee/ch4-heatmap/?days=30&num_points=1000&scale=20000')
-      console.log('  → GEE tiles    : GET /api/gee/ch4-tiles/?days=30')
-      console.log('  → DB fallback  : GET /api/heatmap/fallback/')
-    }
-    const t0 = performance.now()
-
-    // All three requests fire simultaneously.
-    // GEE heatmap has a 12 s timeout so the DB fallback wins immediately
-    // when GEE is unavailable – no sequential wait.
-    const [heatmapRes, tileRes, fallbackRes] = await Promise.allSettled([
-      geeService.getCH4Heatmap(30, 1000, 20000),
-      geeService.getCH4Tiles(30),
-      heatmapFallbackService.getPoints(),
-    ])
-
-    if (import.meta.env.DEV) {
-      const elapsed = (performance.now() - t0).toFixed(0)
-      console.log(`[Heatmap] All requests settled in ${elapsed} ms`)
-
-      // ── Log each result ───────────────────────────────────────────────
-      console.group('[Heatmap] GEE ch4-heatmap result')
-      console.log('  status :', heatmapRes.status)
-      if (heatmapRes.status === 'fulfilled') {
-        const v = heatmapRes.value
-        console.log('  points returned :', v?.points?.length ?? 0)
-        console.log('  stats           :', v?.stats)
-        if (v?.points?.length > 0) console.log('  first 3 points  :', v.points.slice(0, 3))
-      } else {
-        console.error('  REJECTED – reason:', heatmapRes.reason?.message ?? heatmapRes.reason)
-        console.error('  axios response  :', heatmapRes.reason?.response?.data)
-        console.error('  HTTP status     :', heatmapRes.reason?.response?.status)
-      }
-      console.groupEnd()
-
-      console.group('[Heatmap] GEE ch4-tiles result')
-      console.log('  status :', tileRes.status)
-      if (tileRes.status === 'fulfilled') {
-        console.log('  tile_url :', tileRes.value?.tile_url ?? '(none)')
-      } else {
-        console.error('  REJECTED – reason:', tileRes.reason?.message ?? tileRes.reason)
-        console.error('  HTTP status     :', tileRes.reason?.response?.status)
-        console.error('  response data   :', tileRes.reason?.response?.data)
-      }
-      console.groupEnd()
-
-      console.group('[Heatmap] DB fallback result')
-      console.log('  status :', fallbackRes.status)
-      if (fallbackRes.status === 'fulfilled') {
-        const v = fallbackRes.value
-        console.log('  points returned :', v?.points?.length ?? 0)
-        console.log('  source          :', v?.source)
-        console.log('  stats           :', v?.stats)
-        if (v?.points?.length > 0) console.log('  first 3 points  :', v.points.slice(0, 3))
-      } else {
-        console.error('  REJECTED – reason:', fallbackRes.reason?.message ?? fallbackRes.reason)
-        console.error('  HTTP status     :', fallbackRes.reason?.response?.status)
-        console.error('  response data   :', fallbackRes.reason?.response?.data)
-      }
-      console.groupEnd()
-    }
-
-    // ── GEE tile overlay (independent of heatmap) ───────────────────
-    if (tileRes.status === 'fulfilled' && tileRes.value?.tile_url) {
-      if (import.meta.env.DEV) console.log('[Heatmap] ✔ GEE tile overlay URL set')
-      setGeeTileUrl(tileRes.value.tile_url)
-    } else {
-      if (import.meta.env.DEV) console.warn('[Heatmap] ✗ GEE tile overlay not available')
-    }
-
-    // ── Prefer GEE heatmap; fall back to DB instantly ────────────────
-    const geeOk = heatmapRes.status === 'fulfilled' && heatmapRes.value?.points?.length > 0
-    const dbOk  = fallbackRes.status === 'fulfilled' && fallbackRes.value?.points?.length > 0
-
-    if (import.meta.env.DEV) console.log('[Heatmap] Decision flags — geeOk:', geeOk, ' dbOk:', dbOk)
-
-    if (geeOk) {
-      // GEE data is fresh satellite data – use it
-      if (import.meta.env.DEV) console.log('%c[Heatmap] ✔ Using LIVE GEE data', 'color:#22c55e;font-weight:bold',
-        heatmapRes.value.points.length, 'points')
-      setHeatmapPoints(heatmapRes.value.points)
-      setHeatmapStats(heatmapRes.value.stats)
-    } else if (dbOk) {
-      // Satellite unavailable – DB fallback already finished in parallel
-      if (import.meta.env.DEV) console.warn('%c[Heatmap] ⚠ Using DB fallback data', 'color:#f59e0b;font-weight:bold',
-        fallbackRes.value.points.length, 'points')
-      setHeatmapPoints(fallbackRes.value.points)
-      setHeatmapStats(fallbackRes.value.stats)
-    } else {
-      // Both satellite and backend unavailable – use embedded CSV-derived demo data
-      if (import.meta.env.DEV) console.warn('%c[Heatmap] Using embedded demo data', 'color:#f59e0b;font-weight:bold',
-        mockHeatmapPoints.length, 'points')
-      setHeatmapPoints(mockHeatmapPoints)
-      setHeatmapStats({ mean: 1847, std: 42, min: 1800, max: 1950, count: mockHeatmapPoints.length })
-    }
-
-    if (import.meta.env.DEV) console.groupEnd()
+  // Keep the legacy component inert if remounted during the hold.
+  const fetchHeatmapData = useCallback(() => {
+    setHeatmapPoints([])
+    setHeatmapStats(null)
     setIsLoadingHeatmap(false)
-  }, [anomalyMode])
+    setHeatmapError('Concentration, source and observation time are unavailable.')
+  }, [])
 
   // ── Fetch facility marker data from backend ─────────────────────────
 

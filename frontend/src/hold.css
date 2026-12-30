@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #0f1d30;
+  color: #f0f6fc;
+  font: 1rem/1.55 "Segoe UI", sans-serif;
+}
+main { width: min(88%, 880px); margin: 0 auto; }
+header, section, dl > div { display: flex; align-items: center; }
+header { padding: 2rem 0; gap: .7rem; border-bottom: 1px solid #314159; }
+header span { margin-left: auto; color: #ffd184; }
+header span::before { content: "Ⅱ"; font-weight: bold; margin-right: .5rem; }
+section { justify-content: space-between; padding: clamp(2rem, 5vw, 4rem) 0; }
+svg { width: 34%; flex: none; color: #73d5ba; }
+h1 { font-size: clamp(2rem, 5.2vw, 3.55rem); letter-spacing: -.04em; line-height: 1.1; margin: 0; }
+p { margin: 1.25rem 0 0; font-size: 1.15rem; max-width: 46ch; color: #bdcde1; }
+dl { margin: 0; border-bottom: 1px solid #314159; }
+dl > div { padding: .95rem 0; justify-content: space-between; border-top: 1px solid #314159; }
+dd { margin: 0 0 0 .75rem; color: #bdcde1; }
+footer { color: #a6bace; padding: 1.6rem 0 2.5rem; font-size: .95rem; }
+@media (max-width: 640px) {
+  header { gap: .4rem; font-size: .88rem; padding: 1.2rem 0; }
+  header img { width: 28px; height: 28px; }
+  section { flex-direction: column-reverse; align-items: start; gap: 1.5rem; }
+  svg { width: 9rem; align-self: center; }
+  p { font-size: 1rem; }
+  dl { font-size: .9rem; }
+}
