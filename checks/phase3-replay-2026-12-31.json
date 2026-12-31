@@ -1,0 +1,31 @@
+{
+  "revision": "cf7e875",
+  "scope": "Disconnected simulation and private read-only reconciliation",
+  "phase2_record": "phase2-2026-12-31-refresh.json",
+  "offline_tests": {"unit": 12, "science": 5, "contract": 20, "sqlite": 18},
+  "mysql_tests": 18,
+  "restore": {
+    "synthetic_records": 18,
+    "seconds": 2.16,
+    "matching_sha256": "f4ddb98401f676a9055ff9b395ea5b2d45f3c16d211948ba3b549c75fceccb2e",
+    "recomputed_after_restore": 0
+  },
+  "legacy": {
+    "unchanged_tables": 9,
+    "quarantined_rows": 1862,
+    "mapping_sha256": "42e4f461891a1d489cae8de67cd40247531eb17cd4f1c90969f7ab606c6b125d",
+    "cross_run_links": 273,
+    "null_links": 197,
+    "signed_migration_ledger": false
+  },
+  "replay": {
+    "unique_csv_observations": 171,
+    "task_candidates": 5,
+    "fit_source": "audit/worker.json, first run captured decisions",
+    "fit_calls_including_retry": 5,
+    "eligible_fits": 5,
+    "mean_absolute_percentage_error": 19.902,
+    "operational_publication": false
+  },
+  "cutover": "Not performed. The shared root remains on hold. Independent review and production changes are outside the rehearsal."
+}
