@@ -50,11 +50,31 @@ def scan():
             "input_sha256": sha256(json.dumps(items).encode()).hexdigest(), "matches": hits}
 
 
+def verify_snapshot(snapshot):
+    items = sorted(set(packages()))
+    if (snapshot.get("source") != "https://api.osv.dev/v1/querybatch"
+            or snapshot.get("coordinates") != len(items)
+            or snapshot.get("input_sha256") != sha256(json.dumps(items).encode()).hexdigest()
+            or not isinstance(snapshot.get("matches"), dict)
+            or not snapshot.get("utc")):
+        raise ValueError("Invalid or stale snapshot. Recheck the exact dependency set.")
+    if snapshot["matches"]:
+        raise ValueError(f"Advisory review required for {len(snapshot['matches'])} versions")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--query-public-packages", action="store_true", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--query-public-packages", action="store_true")
+    mode.add_argument("--verify-offline", type=Path)
     parser.add_argument("--save", type=Path, help="Write a new, dated advisory snapshot")
     args = parser.parse_args()
+    if args.verify_offline:
+        try:
+            verify_snapshot(json.loads(args.verify_offline.read_bytes()))
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        raise SystemExit(0)
     result = scan()
     if args.save:
         with args.save.open("x", encoding="utf8") as out:
