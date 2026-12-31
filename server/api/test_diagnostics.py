@@ -10,6 +10,15 @@ from src.runtime import Runtime
 
 
 class DiagnosticTests(SimpleTestCase):
+    def test_offline_boundary_does_not_trust_forwarded_https(self):
+        response = self.client.get("/api/", HTTP_X_FORWARDED_PROTO="https")
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response["Location"], "https://testserver/api/")
+        with self.assertLogs("django.request", level="ERROR"):
+            secure = self.client.get("/api/", secure=True, HTTP_ORIGIN="https://testserver")
+        self.assertEqual(secure.status_code, 503)
+        self.assertEqual(secure["Cache-Control"], "no-store")
+
     def test_cold_profile_and_invalid_settings(self):
         self.assertTrue(Runtime.from_env({}).secret_key)
         self.assertNotIn("CANARY", repr(Runtime.from_env({"DJANGO_SECRET_KEY": "CANARY"})))
