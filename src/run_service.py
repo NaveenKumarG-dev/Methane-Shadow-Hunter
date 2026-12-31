@@ -1,19 +1,13 @@
 """Deterministic offline stage contract. No Django or shared storage imports."""
-from pathlib import Path
-
 from src.containment import unavailable
+from src.fixtures import fixture_frame
 
 
 def simulate(seed=42):
     # No application settings, real inventory, reporting agent or provider client.
-    from src.data.sentinel5p import Sentinel5PClient
-    from src.fusion.hotspot_detector import HotspotDetector
     from src.plume.inversion import PlumeInverter
 
-    directory = Path(__file__).resolve().parent.parent / "models" / "dataset"
-    frame = Sentinel5PClient(directory).load_hotspots_csv()
-    detector = HotspotDetector(threshold_sigma=2.0)
-    candidates = detector.get_tasking_candidates(detector.detect(frame))
+    frame, candidates = fixture_frame()
 
     # A separate, location-free numerical exercise. Never seed it with a provider
     # estimate or associate a fitted value with a point in the fixture.

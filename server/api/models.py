@@ -13,6 +13,8 @@ Maps to MySQL tables for:
 - Pipeline runs (execution tracking)
 """
 
+import uuid
+
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 
@@ -345,3 +347,86 @@ class InventoryRevision(models.Model):
 class InventoryHead(models.Model):
     name = models.CharField(max_length=32, primary_key=True)
     revision = models.ForeignKey(InventoryRevision, on_delete=models.PROTECT)
+
+
+# Isolated Phase 3 tables. No reference to an operational product or user.
+class FrozenRecord(models.Model):
+    objects = RevisionQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("immutable_evidence")
+        kwargs["force_insert"] = True
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("immutable_evidence")
+
+
+class SimulationRun(FrozenRecord):
+    request_digest = models.CharField(max_length=64, unique=True)
+    payload_digest = models.CharField(max_length=64)
+    classifier = models.CharField(max_length=64)
+    expected_events = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class FixtureObservation(FrozenRecord):
+    digest = models.CharField(max_length=64, primary_key=True)
+    source = models.CharField(max_length=64)
+    granule = models.CharField(max_length=128)
+    provider_id = models.CharField(max_length=128)
+    # Preserve the exact canonical representation used for content identity.
+    canonical_payload = models.TextField()
+
+    @property
+    def payload(self):
+        import json
+        return json.loads(self.canonical_payload)
+
+
+class RunEvent(FrozenRecord):
+    run = models.ForeignKey(SimulationRun, on_delete=models.PROTECT, related_name="events")
+    observation = models.ForeignKey(FixtureObservation, on_delete=models.PROTECT)
+    identity = models.CharField(max_length=64)
+    severity = models.CharField(max_length=16)
+    requires_task = models.BooleanField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "identity"], name="event_identity_in_run"),
+            models.UniqueConstraint(fields=["run", "observation"], name="acquisition_in_run"),
+        ]
+
+
+class SimulatedFit(FrozenRecord):
+    # Run, acquisition and coordinates follow the event. No independent run FK.
+    event = models.ForeignKey(RunEvent, on_delete=models.PROTECT, related_name="fits")
+    version = models.CharField(max_length=64)
+    outcome = models.CharField(max_length=24)
+    estimate_kg_hr = models.FloatField(null=True)
+    truth_kg_hr = models.FloatField(null=True)
+    interval_kg_hr = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["event", "version"], name="fit_per_event_version"),
+        ]
+
+
+class PrivateDraft(FrozenRecord):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    fit = models.ForeignKey(SimulatedFit, on_delete=models.PROTECT, related_name="drafts")
+    revision = models.PositiveIntegerField()
+    content = models.BinaryField()
+    digest = models.CharField(max_length=64)
+    attribution = models.CharField(max_length=16, default="unknown")
+    review = models.CharField(max_length=16, default="quarantined")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["fit", "revision"], name="draft_per_fit_revision"),
+        ]
