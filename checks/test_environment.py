@@ -58,5 +58,10 @@ class EnvironmentTests(TestCase):
             for name in deps[group]:
                 self.assertIn("node_modules/" + name, entries)
         for key, package in entries.items():
+            if package.get("inBundle"):
+                parent, _, name = key.rpartition("/node_modules/")
+                self.assertIn(name, entries[parent]["bundleDependencies"])
+                self.assertNotIn("resolved", package)
+                package = entries[parent]
             if key:
                 self.assertRegex(package["integrity"], r"^sha512-[A-Za-z0-9+/]{86}==$")

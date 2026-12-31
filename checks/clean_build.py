@@ -37,17 +37,24 @@ def build(folder, target):
         source = ROOT / "frontend"
         packages = json.loads((source / "package-lock.json").read_bytes())["packages"]
         for key, package in packages.items():
+            if package.get("inBundle"):
+                parent, _, name = key.rpartition("/node_modules/")
+                if (not parent or name not in packages[parent].get("bundleDependencies", [])
+                        or not packages[parent].get("integrity") or "resolved" in package):
+                    raise RuntimeError("Unverified bundled dependency")
+                continue
             if key and (urlparse(package["resolved"]).hostname != "registry.npmjs.org"
                         or not package["resolved"].startswith("https://") or not package["integrity"]):
                 raise RuntimeError("Unexpected package source")
         for name in ("package-lock.json", "package.json", "index.html", "vite.config.js",
                      "tailwind.config.js", "postcss.config.js"):
             copy2(source / name, folder)
-        for name in ("public", "src"):
+        for name in ("public", "src", "tests"):
             copytree(source / name, folder / name)
         run([which("npm.cmd"), "ci", "--ignore-scripts", "--no-audit", "--no-fund",
              "--prefer-offline", "--registry=https://registry.npmjs.org",
              "--cache", str(Path(os.environ["LOCALAPPDATA"]) / "npm-cache")], folder, env)
+        run(["node", "--test", "tests/session.test.js"], folder, env)
         run(["node", "node_modules/vite/bin/vite.js", "build", "--configLoader", "runner"], folder, env)
         return {str(p.relative_to(folder)): sha256(p.read_bytes()).hexdigest()
                 for p in (folder / "dist").rglob("*") if p.is_file()}
