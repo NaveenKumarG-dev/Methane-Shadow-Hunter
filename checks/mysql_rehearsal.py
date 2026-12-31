@@ -107,6 +107,74 @@ def seed():
     save_draft(replay.pk, fit["id"], 1, b"private fixture")
 
 
+def _interrupt(config, stage, stamp):
+    """Child process. Exit without cleanup while an isolated transaction is open."""
+    from server import test_settings
+    test_settings.DATABASES = {"default": config}
+    os.environ["DJANGO_SETTINGS_MODULE"] = "server.test_settings"
+    import django
+    django.setup()
+    from django.db import transaction
+    from api import jobs
+    from api.decisions import Decision
+    from api.replay import ingest
+    if stage == "import":
+        with transaction.atomic():
+            ingest("crash-import", [dict(source="fixture", granule="pass", provider_id="retry",
+                                        origin="simulation", severity="Low", requires_task=True,
+                                        latitude=1, longitude=2)])
+            os._exit(37)
+    job = jobs.claim(clock=lambda: stamp)
+    if not job or job.version != stage:
+        raise RuntimeError("Unexpected claim")
+    with transaction.atomic():
+        jobs.checkpoint(job.pk, job.token, lambda _: Decision("converged", 5, 4), clock=lambda: stamp)
+        os._exit(37)
+
+
+def restart_checks(config):
+    from multiprocessing import get_context
+    from django.utils.timezone import now
+    from api import jobs
+    from api.decisions import Decision
+    from api.models import SimulationRun, SimulatedFit, FixtureObservation
+    from unittest.mock import Mock
+
+    def interrupt(stage, stamp):
+        worker = get_context("spawn").Process(target=_interrupt, args=(config, stage, stamp))
+        worker.start()
+        worker.join(45)
+        if worker.is_alive():
+            worker.terminate()
+            worker.join()
+            raise TimeoutError("Rehearsal worker timeout")
+        if worker.exitcode != 37:
+            raise RuntimeError("Interruption point not reached")
+
+    interrupt("import", now())
+    if SimulationRun.objects.count() != 1 or FixtureObservation.objects.count() != 1:
+        raise RuntimeError("Partial acquisition survived worker loss")
+    for stage in ("persistence", "finalization"):
+        stamp = now()
+        job = jobs.submit(SimulationRun.objects.get().pk, stage, clock=lambda: stamp)
+        solve = Mock(return_value=Decision("converged", 5, 4))
+        if stage == "finalization":
+            first = jobs.claim(clock=lambda: stamp)
+            jobs.checkpoint(first.pk, first.token, solve, clock=lambda: stamp)
+            stamp += jobs.LEASE
+        interrupt(stage, stamp)
+        stamp += jobs.LEASE
+        recovered = jobs.claim(clock=lambda: stamp)
+        if recovered.pk != job.pk:
+            raise RuntimeError("Recovery claimed the wrong job")
+        while recovered.state == "running":
+            recovered = jobs.checkpoint(job.pk, recovered.token, solve, clock=lambda: stamp)
+        if (recovered.state != "completed" or solve.call_count != 1
+                or SimulatedFit.objects.filter(version=stage).count() != 1):
+            raise RuntimeError("Restart reconciliation failed")
+    print("Worker exit verified at import, persistence and finalization. No duplicate decisions.")
+
+
 def rehearse(config, directory):
     sys.path[:0] = [str(ROOT / "server"), str(ROOT)]
     from server import test_settings
@@ -155,6 +223,8 @@ def rehearse(config, directory):
         raise RuntimeError("Invalid checkpoint recovery")
     connection.close()
     print("Finalized a recovered lease without recomputing the fit.")
+    restart_checks(dict(config, NAME="restored"))
+    connection.close()
 
 
 if __name__ == "__main__":
