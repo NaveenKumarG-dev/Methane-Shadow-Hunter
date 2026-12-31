@@ -136,6 +136,13 @@ class AuditReportListSerializer(serializers.ModelSerializer):
 
 # ─── Pipeline Run ──────────────────────────────────────────────────────────
 
+class RunMetadataSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PipelineRun
+        fields = ("id", "mode", "started_at")
+        read_only_fields = fields
+
+
 class PipelineRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = PipelineRun

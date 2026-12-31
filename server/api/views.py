@@ -10,7 +10,8 @@ from rest_framework import viewsets, status, filters
 from rest_framework.decorators import api_view, action, permission_classes as perm_classes_decorator
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
+from .permissions import AssignedMetadata, DenyUnclassified
 
 from django_filters.rest_framework import DjangoFilterBackend
 
@@ -37,27 +38,17 @@ from .serializers import (
     TaskingRequestSerializer,
     AuditReportSerializer,
     AuditReportListSerializer,
-    PipelineRunSerializer,
-    PipelineRunDetailSerializer,
+    RunMetadataSerializer,
 )
 
 
 # ─── Facility ViewSet ──────────────────────────────────────────────────────
 
-class FacilityViewSet(viewsets.ModelViewSet):
-    """
-    CRUD endpoints for oil & gas facilities.
-
-    GET  /api/facilities/          → list all
-    GET  /api/facilities/<pk>/     → detail
-    POST /api/facilities/          → create
-    GET  /api/facilities/by_type/  → group by type
-    GET  /api/facilities/by_operator/ → group by operator
-    GET  /api/facilities/nearby/?lat=&lon=&radius_km= → geo search
-    """
+class FacilityViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read definitions for quarantined facilities."""
     queryset = Facility.objects.all()
     serializer_class = FacilitySerializer
-    permission_classes = [AllowAny]  # Read-heavy endpoint; frontend needs public access
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['type', 'operator', 'state', 'status', 'country']
     search_fields = ['name', 'operator', 'facility_id']
@@ -133,11 +124,11 @@ class FacilityViewSet(viewsets.ModelViewSet):
 
 # ─── Methane Hotspot ViewSet ───────────────────────────────────────────────
 
-class MethaneHotspotViewSet(viewsets.ModelViewSet):
+class MethaneHotspotViewSet(viewsets.ReadOnlyModelViewSet):
     """Raw Sentinel-5P methane hotspot observations."""
     queryset = MethaneHotspot.objects.all()
     serializer_class = MethaneHotspotSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['severity', 'label']
     ordering_fields = ['count', 'latitude', 'longitude']
@@ -180,11 +171,11 @@ class MethaneHotspotViewSet(viewsets.ModelViewSet):
 
 # ─── Detected Hotspot ViewSet ─────────────────────────────────────────────
 
-class DetectedHotspotViewSet(viewsets.ModelViewSet):
+class DetectedHotspotViewSet(viewsets.ReadOnlyModelViewSet):
     """Anomaly-filtered detected hotspots."""
     queryset = DetectedHotspot.objects.all()
     serializer_class = DetectedHotspotSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['priority', 'severity', 'requires_highres', 'pipeline_run']
     ordering_fields = ['priority', 'anomaly_score', 'ch4_count']
@@ -192,11 +183,11 @@ class DetectedHotspotViewSet(viewsets.ModelViewSet):
 
 # ─── Plume Observation ViewSet ─────────────────────────────────────────────
 
-class PlumeObservationViewSet(viewsets.ModelViewSet):
+class PlumeObservationViewSet(viewsets.ReadOnlyModelViewSet):
     """CarbonMapper plume observations."""
     queryset = PlumeObservation.objects.all()
     serializer_class = PlumeObservationSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['sector', 'is_synthetic', 'pipeline_run']
     ordering_fields = ['emission_rate_kg_hr', 'wind_speed_ms', 'observed_at']
@@ -204,11 +195,11 @@ class PlumeObservationViewSet(viewsets.ModelViewSet):
 
 # ─── Attributed Emission ViewSet ──────────────────────────────────────────
 
-class AttributedEmissionViewSet(viewsets.ModelViewSet):
+class AttributedEmissionViewSet(viewsets.ReadOnlyModelViewSet):
     """Spatial join results: plume → facility attribution."""
     queryset = AttributedEmission.objects.select_related('facility', 'plume').all()
     serializer_class = AttributedEmissionSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['confidence', 'facility', 'pipeline_run']
     ordering_fields = ['emission_rate_kg_hr', 'distance_km']
@@ -225,11 +216,11 @@ class AttributedEmissionViewSet(viewsets.ModelViewSet):
 
 # ─── Inversion Result ViewSet ─────────────────────────────────────────────
 
-class InversionResultViewSet(viewsets.ModelViewSet):
+class InversionResultViewSet(viewsets.ReadOnlyModelViewSet):
     """Gaussian plume inversion results."""
     queryset = InversionResult.objects.select_related('attribution').all()
     serializer_class = InversionResultSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['converged', 'pipeline_run']
     ordering_fields = ['estimated_q_kg_hr', 'error_pct']
@@ -241,11 +232,11 @@ class InversionResultViewSet(viewsets.ModelViewSet):
 
 # ─── Tasking Request ViewSet ──────────────────────────────────────────────
 
-class TaskingRequestViewSet(viewsets.ModelViewSet):
+class TaskingRequestViewSet(viewsets.ReadOnlyModelViewSet):
     """Satellite tasking requests."""
     queryset = TaskingRequest.objects.all()
     serializer_class = TaskingRequestSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['satellite', 'priority', 'status', 'pipeline_run']
     ordering_fields = ['priority', 'requested_at']
@@ -253,11 +244,11 @@ class TaskingRequestViewSet(viewsets.ModelViewSet):
 
 # ─── Audit Report ViewSet ─────────────────────────────────────────────────
 
-class AuditReportViewSet(viewsets.ModelViewSet):
+class AuditReportViewSet(viewsets.ReadOnlyModelViewSet):
     """Compliance audit reports."""
     queryset = AuditReport.objects.select_related('facility').all()
     serializer_class = AuditReportSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [DenyUnclassified]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['risk_level', 'confidence', 'facility', 'pipeline_run']
     search_fields = ['report_id', 'facility__name', 'executive_summary']
@@ -271,25 +262,20 @@ class AuditReportViewSet(viewsets.ModelViewSet):
 
 # ─── Pipeline Run ViewSet ─────────────────────────────────────────────────
 
-class PipelineRunViewSet(viewsets.ModelViewSet):
-    """Pipeline execution tracking."""
-    queryset = PipelineRun.objects.all()
-    serializer_class = PipelineRunSerializer
-    permission_classes = [AllowAny]
-    filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['status', 'mode']
-    ordering_fields = ['started_at', 'status']
+class PipelineRunViewSet(viewsets.ReadOnlyModelViewSet):
+    """Only assigned metadata may be inspected in the isolated URLConf."""
+    serializer_class = RunMetadataSerializer
+    permission_classes = [AssignedMetadata]
 
-    def get_serializer_class(self):
-        if self.action == 'retrieve':
-            return PipelineRunDetailSerializer
-        return PipelineRunSerializer
+    def get_queryset(self):
+        return PipelineRun.objects.filter(
+            assignments__principal=self.request.user,
+            assignments__role__in=("operator", "reviewer"),
+        ).only("id", "mode", "started_at")
 
-    @action(detail=True, methods=['get'])
+    @action(detail=True, methods=["get"])
     def results(self, request, pk=None):
-        """Full results for a pipeline run."""
-        run = self.get_object()
-        return Response(PipelineRunDetailSerializer(run).data)
+        return _on_hold()
 
 
 # ─── Pipeline Trigger ──────────────────────────────────────────────────────
@@ -322,7 +308,7 @@ class DashboardTrendView(APIView):
 
 # All legacy map and export surfaces remain unavailable even if re-included.
 @api_view(["GET"])
-@perm_classes_decorator([AllowAny])
+@perm_classes_decorator([IsAuthenticated])
 def heatmap_fallback(request):
     return _on_hold()
 

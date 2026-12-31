@@ -300,3 +300,15 @@ class PipelineRun(models.Model):
 
     def __str__(self):
         return f"Run #{self.pk} ({self.status}) - {self.started_at:%Y-%m-%d %H:%M}"
+
+
+class RunAssignment(models.Model):
+    """A single role per principal and run. No implicit staff grant."""
+    principal = models.ForeignKey("auth.User", on_delete=models.CASCADE)
+    run = models.ForeignKey(PipelineRun, on_delete=models.PROTECT, related_name="assignments")
+    role = models.CharField(max_length=16, choices=[("operator", "Operator"), ("reviewer", "Reviewer")])
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["principal", "run"], name="one_role_per_run"),
+        ]

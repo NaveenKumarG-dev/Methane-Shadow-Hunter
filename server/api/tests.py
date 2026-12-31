@@ -78,7 +78,7 @@ class ServiceHoldTests(SimpleTestCase):
                 self.assertNotIn("total_emissions", result.data)
                 self.assertNotIn("events", result.data)
             result = views.heatmap_fallback(APIRequestFactory().get("/"))
-            self.assertEqual(result.status_code, 503)
+            self.assertEqual(result.status_code, 403)
             self.assertNotIn("points", result.data)
             self.assertNotIn("stats", result.data)
 

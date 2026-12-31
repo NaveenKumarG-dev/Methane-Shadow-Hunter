@@ -3,11 +3,11 @@ API URL routing for Methane Shadow Hunter.
 """
 
 from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 
 from . import sessions, views
 
-router = DefaultRouter()
+router = SimpleRouter()
 router.register(r'facilities', views.FacilityViewSet, basename='facility')
 router.register(r'hotspots', views.MethaneHotspotViewSet, basename='hotspot')
 router.register(r'detected-hotspots', views.DetectedHotspotViewSet, basename='detected-hotspot')
@@ -19,7 +19,7 @@ router.register(r'reports', views.AuditReportViewSet, basename='report')
 router.register(r'pipeline-runs', views.PipelineRunViewSet, basename='pipeline-run')
 
 urlpatterns = [
-    # ViewSet routes (CRUD + custom actions)
+    # ViewSet routes (read-only + custom actions)
     path('', include(router.urls)),
 
     # This URLConf stays disconnected from the shared root.
