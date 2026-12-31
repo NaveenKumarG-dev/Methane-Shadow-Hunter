@@ -26,3 +26,42 @@ class DatabaseTests(TestCase):
         self.assertFalse(PipelineRun.objects.exists())
         run = PipelineRun.objects.create(mode="demo")
         self.assertEqual(PipelineRun.objects.get(pk=run.pk).status, "pending")
+
+
+class RevisionTests(TestCase):
+    def test_interrupt_stale_update_and_restore(self):
+        from api.inventory import current_rows, fingerprint, promote, stage
+        from api.models import InventoryRevision
+        from django.db import transaction
+
+        first = dict(facility_id="a", name="A", operator="Fixture", type="well",
+                     latitude="0", longitude="1")
+        second = dict(first, facility_id="b")
+        original = stage([first])
+        promote(original, expected=None)
+
+        def interrupted():
+            yield second
+            raise OSError("fixture")
+
+        with self.assertRaises(OSError):
+            stage(interrupted())
+        with self.assertRaises(ValueError):
+            stage([second, second])
+        self.assertEqual(InventoryRevision.objects.count(), 1)
+        replacement = stage([first, second])
+        self.assertEqual(replacement, stage([second, first]))
+        with self.assertRaises(OSError), transaction.atomic():
+            promote(replacement, expected=original)
+            raise OSError("fixture")
+        self.assertEqual(fingerprint(current_rows()), original)
+        promote(replacement, expected=original)
+        with self.assertRaises(ValueError):
+            promote(original, expected=original)
+        self.assertEqual(len(current_rows()), 2)
+        promote(original, expected=replacement)
+        self.assertEqual(fingerprint(current_rows()), original)
+        with self.assertRaises(ValueError):
+            InventoryRevision.objects.all().update(rows=[])
+        with self.assertRaises(ValueError):
+            InventoryRevision.objects.get(pk=original).delete()

@@ -312,3 +312,36 @@ class RunAssignment(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["principal", "run"], name="one_role_per_run"),
         ]
+
+
+class RevisionQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("immutable_revision")
+
+    def delete(self):
+        raise ValueError("immutable_revision")
+
+    def bulk_create(self, *args, **kwargs):
+        raise ValueError("use_inventory_staging")
+
+
+class InventoryRevision(models.Model):
+    """Append-only normalized facility snapshots, separate from original history."""
+    digest = models.CharField(max_length=64, primary_key=True)
+    rows = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    objects = RevisionQuerySet.as_manager()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("immutable_revision")
+        kwargs["force_insert"] = True
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("immutable_revision")
+
+
+class InventoryHead(models.Model):
+    name = models.CharField(max_length=32, primary_key=True)
+    revision = models.ForeignKey(InventoryRevision, on_delete=models.PROTECT)
