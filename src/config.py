@@ -54,6 +54,13 @@ class Config:
     # --- Paths ---
     dataset_dir: Path = DATASET_DIR
 
+    def __post_init__(self):
+        from src.validation import bounds, number
+        bounds(self.aoi_bbox)
+        number(self.hotspot_threshold_sigma, 0, 20)
+        number(self.spatial_join_radius_km, .001, 500)
+        number(self.gemini_search_threshold_kg_hr, 0, 1e9)
+
     @classmethod
     def from_env(cls) -> "Config":
         """Build config from environment variables."""

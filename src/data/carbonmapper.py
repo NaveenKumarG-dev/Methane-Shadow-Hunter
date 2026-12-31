@@ -71,6 +71,10 @@ class CarbonMapperClient:
         Search CarbonMapper STAC for plumes within a bounding box.
         Returns list of PlumeObservation.
         """
+        from src.validation import bounds, count, window
+        bbox = bounds(bbox)
+        date_start, date_end = window(date_start, date_end)
+        limit = count(limit, 1000)
         search_url = f"{self.base_url}search"
         params = {
             "bbox": ",".join(str(b) for b in bbox),

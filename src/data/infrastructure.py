@@ -144,7 +144,15 @@ class InfrastructureDB:
         """Load facilities from CSV or GeoJSON."""
         path = self.data_path
         if path.suffix == ".csv":
-            df = pd.read_csv(path)
+            from src.validation import point
+            try:
+                df = pd.read_csv(path)
+                for lat, lon in zip(df["latitude"], df["longitude"]):
+                    point(lat, lon)
+            except (KeyError, ValueError, OSError) as exc:
+                raise AcquisitionUnavailable("inventory", "malformed") from exc
+            if df.empty:
+                raise AcquisitionUnavailable("inventory", "empty")
             return [
                 Facility(
                     facility_id=row.get("facility_id", f"FAC-{i:04d}"),
@@ -225,6 +233,8 @@ class InfrastructureDB:
 
     def find_nearest(self, lat: float, lon: float, radius_km: float = 5.0) -> list[Facility]:
         """Find facilities within radius_km of a point using haversine."""
+        from src.validation import nearby
+        lat, lon, radius_km = nearby(lat, lon, radius_km)
         facilities = self.load_facilities()
         results = []
         for f in facilities:

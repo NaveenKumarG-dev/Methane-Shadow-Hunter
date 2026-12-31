@@ -116,6 +116,9 @@ class Sentinel5PClient:
 
     def fetch_hotspots_gee(self, bbox: tuple, days: int = 30) -> pd.DataFrame:
         """Never substitute the bundled fixture for an unavailable acquisition."""
+        from src.validation import bounds, count
+        bbox = bounds(bbox)
+        days = count(days, 366)
         try:
             self.initialize_gee()
         except AcquisitionUnavailable:

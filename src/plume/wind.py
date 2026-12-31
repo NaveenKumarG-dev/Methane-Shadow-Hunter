@@ -54,6 +54,10 @@ class WindField:
         If use_live is True, fetches current wind speed from Open-Meteo API.
         In a simulation, returns default wind with slight spatial variation.
         """
+        from src.validation import point, utc
+        latitude, longitude = point(latitude, longitude)
+        if datetime_str is not None:
+            utc(datetime_str)
         speed = None
         direction = None
         source = "synthetic"

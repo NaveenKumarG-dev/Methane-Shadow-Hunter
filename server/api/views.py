@@ -94,9 +94,8 @@ class FacilityViewSet(viewsets.ReadOnlyModelViewSet):
 
         # Issue 6: Validate numeric parameters
         try:
-            lat = float(lat)
-            lon = float(lon)
-            radius_km = float(raw_radius)
+            from src.validation import nearby
+            lat, lon, radius_km = nearby(lat, lon, raw_radius)
         except (ValueError, TypeError):
             return Response(
                 {'error': 'Invalid numeric parameters. lat, lon, and radius_km must be valid numbers.'},
