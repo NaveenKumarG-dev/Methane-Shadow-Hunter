@@ -1,0 +1,54 @@
+{
+  "date_utc": "2026-12-31",
+  "scope": "Windows x64 offline code checks only",
+  "python": {
+    "version": "3.11.9",
+    "clean_installs": 2,
+    "same_wheel_set": true,
+    "artifact_count": 66,
+    "matching_pip_list_entries": 68,
+    "pip_check": "passed twice",
+    "passed_per_install": {
+      "unit": 12,
+      "science": 5,
+      "contract": 20,
+      "integration_sqlite": 7
+    }
+  },
+  "frontend": {
+    "node": "24.11.0",
+    "clean_installs": 2,
+    "session_test": "passed",
+    "matching_outputs": {
+      "assets/index-B6hzeqYc.css": "f307ef5bf2a5e3410fe53cc26576dbe96fbe15a739821123583755f5c2a94387",
+      "assets/index-Dn_FitoK.js": "fe2ca4578ed1c0ac57abfe87d1c815139dc5c32ca02cea6e4ffbf41a09efe45e",
+      "favicon.svg": "2eefe7cf4d97f8df1ff34021c7a32101021ca45ab617aed5351497ad09e0fff0",
+      "index.html": "ef028d0bb0dd20015949badef48baaf1f779b92ef55d5cbbcabf891f0e5dc83d"
+    }
+  },
+  "mysql": {
+    "version": "8.0.43",
+    "isolated": true,
+    "integration_passed": 7,
+    "synthetic_records": 11,
+    "restore_seconds": 1.83,
+    "test_budget_seconds": 120,
+    "byte_comparison": "identical",
+    "restored_fixture_sha256": "7ee51c24269b728e9c2fd8a5965f3bf99e2c6f892226942b1682348a743d2148"
+  },
+  "advisories": {
+    "snapshot": "osv-2026-12-31.json",
+    "input_sha256": "2e0fa7a487c1c9467cdc6a61a3d8c69cda374e40000569fd3bd48802214cb0ce",
+    "coordinates": 395,
+    "matching_versions": 30,
+    "versions_with_critical_labels": [
+      "PyPI Django 5.2.10",
+      "PyPI PyJWT 2.11.0",
+      "PyPI certifi 2026.1.4",
+      "PyPI torch 2.5.1",
+      "npm vite 7.3.1"
+    ],
+    "scope": "Package matches only. No exploitability testing."
+  },
+  "phase_3": "blocked by R40"
+}
