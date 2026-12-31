@@ -63,6 +63,14 @@ def work_counts(tables):
         print(table, {label: counts[label] for label in sorted(labels)})
 
 
+def dispositions(tables):
+    """Never infer provenance from an old run mode or a missing synthetic flag."""
+    for table in sorted(tables):
+        for row in tables[table]:
+            yield {"table": table, "pk": row["id"], "hash": digest(json.dumps(row, sort_keys=True).encode()),
+                   "status": "ambiguous", "disposition": "quarantine", "reason": "unverified_lineage"}
+
+
 def verify(compare_local):
     manifest = check_manifest(PRIVATE / "manifest.json")
     original = PRIVATE / "original"
@@ -96,6 +104,10 @@ def verify(compare_local):
     print("Snapshot UTC", manifest["utc"])
     print("Verified archived files", len(files), "inventory", len(inventory), "drafts", len(drafts))
     print("Rows", manifest["database"]["counts"])
+    mapping = list(dispositions(tables))
+    require(len({(r["table"], r["pk"]) for r in mapping}) == sum(manifest["database"]["counts"].values()),
+            "Incomplete quarantine ledger")
+    print("Quarantined records", len(mapping), "mapping SHA256", digest(json.dumps(mapping).encode()))
     work_counts(tables)
     print("Running at capture", ledger["running_at_snapshot"])
     print("Link exceptions", dict(Counter(row[0] for row in ledger["issues"])))

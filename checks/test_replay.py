@@ -209,3 +209,33 @@ class LeaseTests(TestCase):
         self.stamp += jobs.LIFETIME
         self.assertIsNone(jobs.claim(self.clock))
         self.assertEqual(jobs.ReplayJob.objects.filter(state="cancelled").count(), 1)
+
+
+class LineageTests(TestCase):
+    def test_mixed_ancestry_and_unverified_products_are_never_released(self):
+        from src.lineage import Evidence
+        from src.fixtures import digest
+        simulated = Evidence("fixture", "simulation", "received", digest("fixture"))
+        mixed = Evidence("catalog", "observed", "received", digest("rate"),
+                         "2026-01-01", "verified", parents=(simulated,))
+        child = Evidence("derived", "observed", "received", digest(1),
+                         "2026-01-01", "verified", parents=(mixed,))
+        unknown = Evidence("catalog", "unknown", "received", digest(2))
+        self.assertEqual(child.disposition, "mixed")
+        for sink in ("observed", "report", "delivery"):
+            for record in (mixed, child, simulated, unknown):
+                self.assertFalse(record.allows(sink))
+        self.assertEqual(sum(simulated.allows("observed") for _ in range(5)), 0)
+        with self.assertRaisesRegex(ValueError, "simulation_only"):
+            ingest("false-live", [dict(sample(), origin="observed")])
+        self.assertFalse(SimulationRun.objects.exists())
+
+    def test_unavailable_outcomes(self):
+        from src.lineage import acquire
+        from src.containment import AcquisitionUnavailable
+        from unittest.mock import Mock
+        for source in ("gee", "catalog", "inventory", "wind"):
+            for reason in ("empty", "unavailable", "failed", "rejected", "malformed"):
+                fetch = Mock(side_effect=AcquisitionUnavailable(source, reason))
+                self.assertEqual(acquire(source, fetch).disposition, reason)
+                fetch.assert_called_once()

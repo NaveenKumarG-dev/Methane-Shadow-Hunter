@@ -2,6 +2,7 @@
 from django.db import transaction
 
 from src.fixtures import canonical, digest
+from src.lineage import Evidence
 from src.validation import point
 from .models import FixtureObservation, RunEvent, SimulationRun
 
@@ -21,7 +22,8 @@ def _prepare(rows):
         identity = digest(key)
         if identity in prepared:
             raise ValueError("duplicate_identity")
-        if row.get("origin") != "simulation" or type(row.get("requires_task")) is not bool:
+        evidence = Evidence.from_record(row)
+        if not evidence.allows("fixture_ledger") or type(row.get("requires_task")) is not bool:
             raise ValueError("simulation_only")
         severity = label(row.pop("severity"), 16)
         task = row.pop("requires_task")
