@@ -59,17 +59,17 @@ def build(folder, target):
         return {str(p.relative_to(folder)): sha256(p.read_bytes()).hexdigest()
                 for p in (folder / "dist").rglob("*") if p.is_file()}
 
-    wheels = folder.parent / "wheels"
+    wheels = Path(os.environ.get("METHANE_WHEELHOUSE", folder.parent / "wheels"))
+    if "METHANE_WHEELHOUSE" in os.environ and not wheels.is_dir():
+        raise RuntimeError("Wheel archive unavailable")
     if not wheels.exists():
         wheels.mkdir()
         pins = LOCK.read_text().splitlines()
-        normal = [p for p in pins if p and not p.startswith(("#", "torch=="))]
+        normal = [p for p in pins if p and not p.startswith("#")]
         pip = [sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
                "download", "--retries", "1", "--only-binary=:all:", "--no-deps",
                "--dest", str(wheels), "--cache-dir", str(Path(os.environ["LOCALAPPDATA"]) / "pip/cache")]
         run(pip + ["--index-url", "https://pypi.org/simple", *normal], folder, env)
-        run(pip + ["--index-url", "https://download.pytorch.org/whl/cu121",
-                   next(p for p in pins if p.startswith("torch=="))], folder, env)
     verify_wheels(wheels)
     run([sys.executable, "-m", "venv", "venv"], folder, env)
     python = folder / "venv/Scripts/python.exe"
@@ -77,6 +77,7 @@ def build(folder, target):
          "-r", str(LOCK)], folder, env)
     run([python, "-m", "pip", "check"], folder, env)
     run([python, "-B", "-X", "utf8", "verify.py"], ROOT, env)
+    run([python, "-B", "-X", "utf8", "checks/mysql_rehearsal.py"], ROOT, env)
     return json.loads(subprocess.check_output(
         [python, "-m", "pip", "list", "--no-index", "--format=json"], env=env, cwd=folder))
 
