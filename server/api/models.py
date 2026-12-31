@@ -430,3 +430,24 @@ class PrivateDraft(FrozenRecord):
         constraints = [
             models.UniqueConstraint(fields=["fit", "revision"], name="draft_per_fit_revision"),
         ]
+
+
+class ReplayQueue(models.Model):
+    """Row lock serializes admission and lease allocation."""
+    name = models.CharField(primary_key=True, max_length=16)
+
+
+class ReplayJob(models.Model):
+    run = models.ForeignKey(SimulationRun, on_delete=models.PROTECT)
+    version = models.CharField(max_length=64)
+    state = models.CharField(max_length=16, default="pending")
+    checkpoint = models.CharField(max_length=16, default="imported")
+    attempts = models.PositiveIntegerField(default=0)
+    token = models.UUIDField(null=True)
+    expires = models.DateTimeField(null=True)
+    deadline = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "version"], name="one_replay_job"),
+        ]

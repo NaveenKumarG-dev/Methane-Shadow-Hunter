@@ -144,3 +144,68 @@ class DecisionTests(TestCase):
         save_draft(other.pk, updated[0]["id"], 1, b"other")
         self.assertEqual(PrivateDraft.objects.filter(review="quarantined", attribution="unknown").count(), 5)
         self.assertEqual(bytes(PrivateDraft.objects.get(fit_id=fits[0]["id"], revision=1).content), b"private")
+
+
+class LeaseTests(TestCase):
+    def setUp(self):
+        from django.utils.timezone import now
+        self.stamp = now()
+        self.run = ingest("leased", [sample()])
+
+    def clock(self):
+        return self.stamp
+
+    def test_restart_fencing_and_checkpoint_retry(self):
+        from api import jobs
+        from api.decisions import Decision
+        from unittest.mock import Mock
+        solve = Mock(return_value=Decision("converged", 2, 1))
+        original = jobs.submit(self.run.pk, "v1", self.clock)
+        self.assertEqual(original, jobs.submit(self.run.pk, "v1", self.clock))
+        first = jobs.claim(self.clock)
+        self.stamp += jobs.LEASE
+        next_job = jobs.claim(self.clock)
+        with self.assertRaisesRegex(ValueError, "lease_lost"):
+            jobs.checkpoint(first.pk, first.token, solve, self.clock)
+        jobs.heartbeat(first.pk, next_job.token, self.clock)
+        jobs.checkpoint(first.pk, next_job.token, solve, self.clock)
+        self.stamp += jobs.LEASE
+        last = jobs.claim(self.clock)
+        done = jobs.checkpoint(last.pk, last.token, solve, self.clock)
+        self.assertEqual(done.state, "completed")
+        self.assertEqual(done.attempts, jobs.ATTEMPTS)
+        solve.assert_called_once()
+        self.assertIsNone(jobs.claim(self.clock))
+
+    def test_timeout_rollback_and_attempt_budget(self):
+        from api import jobs
+        from api.decisions import Decision
+        from api.models import SimulatedFit
+
+        def timeout(_):
+            self.stamp += jobs.LEASE
+            return Decision("converged", 1)
+
+        job = jobs.submit(self.run.pk, "v1", self.clock)
+        for _ in range(jobs.ATTEMPTS):
+            claimed = jobs.claim(self.clock)
+            with self.assertRaisesRegex(ValueError, "lease_lost"):
+                jobs.checkpoint(job.pk, claimed.token, timeout, self.clock)
+        self.assertIsNone(jobs.claim(self.clock))
+        job.refresh_from_db()
+        self.assertEqual(job.state, "failed")
+        self.assertFalse(SimulatedFit.objects.exists())
+
+    def test_budget_and_cancellation(self):
+        from api import jobs
+        for i in range(jobs.CAPACITY):
+            jobs.submit(self.run.pk, str(i), self.clock)
+        with self.assertRaisesRegex(ValueError, "queue_full"):
+            jobs.submit(self.run.pk, "over", self.clock)
+        active = [jobs.claim(self.clock) for _ in range(jobs.MAX_ACTIVE)]
+        self.assertIsNone(jobs.claim(self.clock))
+        self.assertEqual(jobs.cancel(active[0].pk), 1)
+        self.assertIsNotNone(jobs.claim(self.clock))
+        self.stamp += jobs.LIFETIME
+        self.assertIsNone(jobs.claim(self.clock))
+        self.assertEqual(jobs.ReplayJob.objects.filter(state="cancelled").count(), 1)
