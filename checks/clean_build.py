@@ -70,7 +70,8 @@ def build(folder, target):
          "-r", str(LOCK)], folder, env)
     run([python, "-m", "pip", "check"], folder, env)
     run([python, "-B", "-X", "utf8", "verify.py"], ROOT, env)
-    return json.loads(subprocess.check_output([python, "-m", "pip", "list", "--format=json"], env=env))
+    return json.loads(subprocess.check_output(
+        [python, "-m", "pip", "list", "--no-index", "--format=json"], env=env, cwd=folder))
 
 
 if __name__ == "__main__":
