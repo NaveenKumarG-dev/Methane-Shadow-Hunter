@@ -53,3 +53,41 @@ class CustodyTests(TestCase):
                                  "--compare-local", "--fixtures-only"], capture_output=True)
         self.assertEqual(result.returncode, 2)
         self.assertNotIn(b"match the pre-change", result.stdout)
+
+
+class IndependentLedgerTests(TestCase):
+    def setUp(self):
+        from reconcile import SCHEMA
+        from ledger import reconstruct
+        self.tables = {name: [] for name in SCHEMA}
+        self.tables["pipeline_runs"] = [dict(id=i, status="failed") for i in (1, 2)]
+        self.tables["detected_hotspots"] = [
+            dict(id=1, hotspot_id="fixture", source_hotspot_id=None, pipeline_run_id=1)]
+        self.tables["tasking_requests"] = [
+            dict(id=1, request_id="request", hotspot_id=1, pipeline_run_id=2)]
+        self.ledger = reconstruct(self.tables)
+
+    def review(self):
+        from reconcile import reconcile
+        from contextlib import closing
+        import sqlite3
+        with closing(sqlite3.connect(":memory:")) as db:
+            return reconcile(db, self.tables, self.ledger)
+
+    def test_independent_sql_finds_nulls_and_foreign_links(self):
+        result = self.review()
+        self.assertEqual(result["exceptions"]["tasking_requests"], {"foreign_run": 1})
+        self.assertEqual(result["exceptions"]["detected_hotspots"], {"unlinked": 1})
+        self.assertEqual(result["eligible"], 0)
+        self.ledger["issues"].pop()
+        with self.assertRaisesRegex(RuntimeError, "Parent exceptions"):
+            self.review()
+
+    def test_reject_wrong_membership_counts_and_duplicates(self):
+        import sqlite3
+        self.ledger["runs"][0]["linked"]["tasking_requests"] = 1
+        with self.assertRaisesRegex(RuntimeError, "Membership count"):
+            self.review()
+        self.tables["tasking_requests"].append(dict(self.tables["tasking_requests"][0], id=3))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.review()
