@@ -7,7 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 GROUPS = {
     "unit": ("unittest", "checks.test_runner", "checks.test_validation", "test_custody"),
-    "science": ("unittest", "checks.test_science"),
+    "science": ("unittest", "checks.test_science", "checks.test_environment"),
     "contract": ("django", "api.tests", "api.test_diagnostics"),
     "integration": ("sqlite", "checks.test_integration", "checks.test_sessions", "checks.test_access"),
 }
