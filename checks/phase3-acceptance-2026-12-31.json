@@ -1,0 +1,33 @@
+{
+  "scope": "Solo project, offline code and disposable data only",
+  "revision": "7a164db",
+  "prior_evidence": "phase3-replay-2026-12-31.json",
+  "phase_4_code": "go",
+  "deployment": "disabled",
+  "production_cutover": false,
+  "tests": {"unit": 14, "science": 5, "contract": 20, "sqlite": 19, "mysql": 19},
+  "R07": {
+    "review": "waived/self-reviewed",
+    "independent_sign_off": "N/A per project owner for solo project",
+    "signed_migration_ledger": false,
+    "verification": "Independent SQLite joins and comparison against the pinned snapshot and saved ledger",
+    "mapping_sha256": "42e4f461891a1d489cae8de67cd40247531eb17cd4f1c90969f7ab606c6b125d",
+    "quarantined": 1862, "eligible": 0, "run_counts_matched": 53, "unchanged_tables": 9,
+    "archived_files_verified": 146, "draft_dispositions": 25,
+    "legacy_cross_run_attributions": 273,
+    "legacy_null_links": {"reports": 11, "detections": 171, "tasks": 15},
+    "new_concurrent_requests": 4, "new_distinct_runs": 3
+  },
+  "R03": {"simulated_records_released": 0, "mixed_lineage_released": 0},
+  "R25": {"unique_rows": 171, "severity_disagreements": 0, "task_candidates": 5},
+  "R09": {"captured_fit_calls_including_retry": 5, "saved_decisions": 5, "partial_writes_after_failure": 0},
+  "R01": {"decimal_replay_mean_ape_percent_3dp": 19.902, "scope": "Captured simulation only. Operational surfaces remain unavailable."},
+  "R24": {"initial_drafts_after_retry": 3, "including_revision_and_second_run": 5, "approved": 0},
+  "R30": {
+    "interruptions_recovered": ["import", "persistence", "finalization"],
+    "capacity": 8, "active_limit": 2, "attempt_limit": 3, "lease_seconds": 60,
+    "lifetime_seconds": 900, "provider_budget": 0,
+    "restored_records": 18, "restore_seconds": 3.42, "recomputed_after_restore": 0,
+    "restore_sha256": "4cc70fde28329ba6db6e489cd33fe9153e06aa475c414d93444aa9e34083b506"
+  }
+}
