@@ -1,6 +1,7 @@
 """Suspended API views. The service URL boundary returns an evidence hold."""
 
 from src.containment import resolve_policy, unavailable
+from src.run_service import execute
 from datetime import datetime
 from math import radians, sin, cos, sqrt, atan2
 
@@ -286,7 +287,12 @@ class PipelineTriggerView(APIView):
 
 def _run_pipeline_background(run_pk, mode, use_llm=False):
     """Fail closed for stale dispatches. Never update a quarantined run."""
-    return unavailable(resolve_policy(mode, use_llm), "shared_history_paused")
+    return execute(resolve_policy(mode, use_llm), queued=True)
+
+
+def preview_fixture():
+    """Explicit offline worker rehearsal. No job IDs, writes or dispatch."""
+    return execute(resolve_policy("demo"))
 
 
 def _on_hold():

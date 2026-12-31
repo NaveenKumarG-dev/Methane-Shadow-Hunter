@@ -269,6 +269,7 @@ class PlumeInverter:
         n_receptors: int = 200,
         domain_m: float = 3000,
         noise_level: float = 0.05,     # 5% Gaussian noise
+        seed: Optional[int] = None,
     ) -> dict:
         """
         Create a synthetic observation for testing the inversion.
@@ -278,7 +279,8 @@ class PlumeInverter:
         """
         # Use a seed derived from the input parameters so each emission
         # rate + wind combination gets a unique (but reproducible) receptor layout.
-        seed = int(abs(true_Q_kg_s * 1e6 + wind_speed * 1e3 + source_height * 10)) % (2**31)
+        if seed is None:
+            seed = int(abs(true_Q_kg_s * 1e6 + wind_speed * 1e3 + source_height * 10)) % (2**31)
         rng = np.random.RandomState(seed)
 
         # Ground truth model

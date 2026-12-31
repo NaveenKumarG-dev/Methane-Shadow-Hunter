@@ -84,6 +84,23 @@ class ServiceHoldTests(SimpleTestCase):
 
 
 class PipelineHoldTests(SimpleTestCase):
+    def test_cli_and_worker_preview_share_stage_outcomes(self):
+        from api.views import preview_fixture
+        from src.pipeline import MethaneHunterPipeline
+        from types import SimpleNamespace
+
+        with patch("src.plume.inversion.PlumeInverter.invert",
+                   return_value=SimpleNamespace(converged=True)) as fit:
+            cli = MethaneHunterPipeline().run()
+            self.assertEqual(cli, preview_fixture())
+            self.assertEqual(cli["simulation"]["fixture_rows"], 171)
+            for key in ("receptor_x", "receptor_y", "observed_concentrations"):
+                self.assertEqual(fit.call_args_list[0].kwargs[key].tolist(),
+                                 fit.call_args_list[1].kwargs[key].tolist())
+            fit.side_effect = ValueError("private")
+            self.assertEqual(MethaneHunterPipeline().run(), preview_fixture())
+            self.assertEqual(preview_fixture()["reason"], "simulation_failed")
+
     def test_policy_parity_and_zero_enrichment_calls(self):
         from api.views import _run_pipeline_background
         from src.pipeline import MethaneHunterPipeline
