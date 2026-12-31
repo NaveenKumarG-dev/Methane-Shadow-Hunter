@@ -1,0 +1,57 @@
+{
+  "date_utc": "2026-12-31",
+  "scope": "Windows x64 offline code checks only",
+  "python": {
+    "version": "3.11.9",
+    "clean_installs": 2,
+    "same_wheel_set": true,
+    "artifact_count": 67,
+    "matching_pip_list_entries": 68,
+    "pip_check": "passed twice",
+    "passed_per_install": {
+      "unit": 12,
+      "science": 5,
+      "contract": 20,
+      "integration_sqlite": 7
+    },
+    "torch": "2.16.0+cpu"
+  },
+  "frontend": {
+    "node": "24.11.0",
+    "clean_installs": 2,
+    "session_test": "passed",
+    "matching_outputs": {
+      "assets/index-B6hzeqYc.css": "f307ef5bf2a5e3410fe53cc26576dbe96fbe15a739821123583755f5c2a94387",
+      "assets/index-C46SYGuc.js": "fa2885c4ab73803ce8824931a50c3343fdc6969cf6ca72636659d90eae1388b3",
+      "favicon.svg": "2eefe7cf4d97f8df1ff34021c7a32101021ca45ab617aed5351497ad09e0fff0",
+      "index.html": "9e028fbc01f461ca267129a438e74633ea0f5b26e32f553f84f090dbff525524"
+    },
+    "browser_cases": 66
+  },
+  "mysql": {
+    "version": "8.0.43",
+    "isolated": true,
+    "integration_passed": 7,
+    "synthetic_records": 11,
+    "restore_seconds": [
+      1.77,
+      1.7
+    ],
+    "test_budget_seconds": 120,
+    "byte_comparison": "identical",
+    "fixture_digests": [
+      "4960f57321cb3220de4572cc41e3c63bc1b645dc4a394bfe1eb5fab2ace1e9e5",
+      "1942463ccc1abe3400844de9c13c962663e2e0511c40fc689861046e6e3d01c2"
+    ]
+  },
+  "advisories": {
+    "snapshot": "osv-2026-12-31-refresh.json",
+    "source": "https://api.osv.dev/v1/querybatch",
+    "utc": "2026-12-31T06:26:03.698314+00:00",
+    "coordinates": 408,
+    "input_sha256": "c6d633f43196a4d5a9ac5779bca74680fc3abc389ac2e11fe5e47ccddc815b5e",
+    "matches": {}
+  },
+  "phase_3": "Code checks passed. Isolated shadow replay only.",
+  "revision": "c93810f"
+}
