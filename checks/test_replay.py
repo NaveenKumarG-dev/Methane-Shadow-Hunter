@@ -69,3 +69,78 @@ class ConcurrentReplayTests(TransactionTestCase):
         self.assertEqual(len(set(ids)), 3)
         self.assertEqual(RunEvent.objects.count(), 3)
         self.assertEqual(FixtureObservation.objects.count(), 1)
+
+
+class DecisionTests(TestCase):
+    def setUp(self):
+        from pathlib import Path
+        import json
+        from api.decisions import Decision
+        records = json.loads((Path(__file__).resolve().parents[1] / "audit/worker.json").read_bytes())
+        self.inputs = [dict(sample(), provider_id=str(i)) for i in range(5)]
+        self.run = ingest("five", self.inputs)
+        self.decisions = [Decision("converged", estimate, truth)
+                          for truth, estimate, _, _ in records["runs"][0]["actual"]]
+
+    def solve(self, payload):
+        return self.decisions[int(payload["provider_id"])]
+
+    def test_five_fit_replay_and_idempotent_decisions(self):
+        from unittest.mock import Mock
+        from api.decisions import persist_fits, summary
+        solve = Mock(side_effect=self.solve)
+        result = persist_fits(self.run.pk, "captured", solve)
+        self.assertEqual(result, persist_fits(self.run.pk, "captured", solve))
+        self.assertEqual(solve.call_count, 5)
+        self.assertEqual(summary(self.run.pk, "captured"), result)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["eligible"], 5)
+        self.assertEqual(result["mean_ape"], 19.902)
+        self.assertIn(228.0794, [d["estimate_kg_hr"] for d in result["decisions"]])
+
+    def test_persistence_rollback_and_ineligible_outcomes(self):
+        from api.decisions import Decision, persist_fits, summary
+        from api.models import SimulatedFit
+        from unittest.mock import patch
+        from django.db import DatabaseError
+        create = SimulatedFit.objects.create
+
+        def fail(**fields):
+            create(**fields)
+            raise DatabaseError("fixture")
+
+        with patch.object(SimulatedFit.objects, "create", side_effect=fail):
+            with self.assertRaises(DatabaseError):
+                persist_fits(self.run.pk, "v1", self.solve)
+        self.assertFalse(summary(self.run.pk, "v1")["complete"])
+        self.assertFalse(SimulatedFit.objects.exists())
+        with self.assertRaises(SimulationRun.DoesNotExist):
+            persist_fits(999999, "missing", self.solve)
+        self.decisions[0] = Decision("converged", 1, None)
+        result = persist_fits(self.run.pk, "v1", self.solve)
+        self.assertEqual(result["eligible"], 4)
+        for outcome in ("nonconverged", "skipped", "absent", "failed"):
+            self.decisions[1] = Decision(outcome, 45, 100)
+            result = persist_fits(self.run.pk, outcome, self.solve)
+            self.assertFalse(result["complete"])
+            self.assertIsNone(result["mean_ape"])
+            self.assertEqual(result["eligible"], 3)
+
+    def test_private_revision_and_parent_scope(self):
+        from api.decisions import persist_fits, save_draft
+        from api.models import PrivateDraft, SimulatedFit
+        fits = persist_fits(self.run.pk, "v1", self.solve)["decisions"]
+        for _ in range(2):
+            for row in fits[:3]:
+                save_draft(self.run.pk, row["id"], 1, b"private")
+        self.assertEqual(PrivateDraft.objects.count(), 3)
+        other = ingest("other", self.inputs)
+        with self.assertRaises(SimulatedFit.DoesNotExist):
+            save_draft(other.pk, fits[0]["id"], 2, b"other")
+        with self.assertRaisesRegex(ValueError, "conflict"):
+            save_draft(self.run.pk, fits[0]["id"], 1, b"changed")
+        save_draft(self.run.pk, fits[0]["id"], 2, b"revised")
+        updated = persist_fits(other.pk, "v2", self.solve)["decisions"]
+        save_draft(other.pk, updated[0]["id"], 1, b"other")
+        self.assertEqual(PrivateDraft.objects.filter(review="quarantined", attribution="unknown").count(), 5)
+        self.assertEqual(bytes(PrivateDraft.objects.get(fit_id=fits[0]["id"], revision=1).content), b"private")
