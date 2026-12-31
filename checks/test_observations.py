@@ -83,3 +83,64 @@ class OpportunityTests(TestCase):
             self.assertIsNone(composite(0, 0, missing)["mean_ppb"])
         with self.assertRaises(ValueError):
             composite(0, 0, [a, replace(a, revision="r2")])
+
+
+class CatalogTests(TestCase):
+    square = [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]]
+
+    def feature(self, name, **props):
+        return {"type": "Feature", "id": name, "collection": "fixture-ch4-v1",
+                "geometry": {"type": "Polygon", "coordinates": self.square},
+                "properties": {"units": "kg/h", "gas": "CH4", "cm:emission": 0,
+                               "datetime": "2024-01-01T12:00Z", **props}}
+
+    def test_mixed(self):
+        from src.data.catalog import replay
+        a = self.feature("a", sector="other")
+        b = self.feature("b", source=[0, 0])
+        b["geometry"] = {"type": "MultiPolygon", "coordinates": [self.square]}
+        batch = [a, b, a, dict(a, geometry=None), self.feature("c", units="g"),
+                 self.feature("d", **{"cm:emission": None}), self.feature("e", uncertainty=-1)]
+        cat = replay(lambda _: dict(features=batch, matched=len(batch), next=None))
+        self.assertFalse(cat.complete)
+        self.assertEqual((len(cat.items), len(cat.duplicates), len(cat.rejected)), (2, 1, 4))
+        item = cat.items["a"]
+        self.assertEqual((item.source_point, item.rate, item.sector, item.quality, item.uncertainty),
+                         (None, 0, "unknown", "unknown", None))
+        self.assertEqual(cat.items["b"].source_point, (0, 0))
+
+    def test_paged_simulation(self):
+        from types import SimpleNamespace
+        from src.data.catalog import replay
+        from src.fusion.tasking_simulator import TaskingSimulator
+        sim = TaskingSimulator()
+        tasks = sim.create_tasking_requests(
+            [SimpleNamespace(hotspot_id=str(i), latitude=i, longitude=0) for i in range(22)], 15)
+        for task in tasks:
+            task.requested_at = "2024-01-01T00:00Z"
+            self.assertEqual(task.status, "simulated")
+        fields = dict(platform=tasks[0].satellite, quality="clear", coverage=1,
+                      request=tasks[0].request_id)
+        a = self.feature("a", **fields)
+        pages = {None: dict(features=[a, self.feature("old", **fields, datetime="2023-01-01T00:00Z")],
+                            matched=5, next="p2"),
+                 "p2": dict(features=[a, self.feature("gap", **dict(fields, coverage=0)),
+                                      self.feature("far", **dict(fields, request=tasks[3].request_id))],
+                            matched=5, next=None)}
+        catalog = replay(pages.__getitem__)
+        self.assertTrue(catalog.complete)
+        self.assertEqual((catalog.pages, len(catalog.items)), (2, 4))
+        result = sim.reconcile(catalog)
+        self.assertEqual(result[0], ("0", "simulation_match", ("a",)))
+        self.assertEqual([row[1] for row in result[1:]], ["unmatched"] * 14 + ["untasked"] * 7)
+
+        def late(cursor):
+            if cursor:
+                raise TimeoutError
+            return pages[cursor]
+
+        for incomplete in (replay(late), replay({None: pages[None]}.__getitem__),
+                           replay(pages.__getitem__, max_pages=1),
+                           replay(lambda _: pages[None]), replay(lambda _: dict(pages[None], next=None))):
+            self.assertFalse(incomplete.complete)
+            self.assertEqual(sim.reconcile(incomplete)[0], ("0", "incomplete", ()))

@@ -69,7 +69,7 @@ class CarbonMapperClient:
     ) -> list[PlumeObservation]:
         """
         Search CarbonMapper STAC for plumes within a bounding box.
-        Returns list of PlumeObservation.
+        Quarantined adapter. No live response can enter the fixture contract.
         """
         from src.validation import bounds, count, window
         bbox = bounds(bbox)
@@ -96,74 +96,11 @@ class CarbonMapperClient:
                 raise TypeError
             if not features:
                 raise AcquisitionUnavailable("catalog", "empty")
-            for feature in features:
-                props = feature["properties"]
-                if not feature.get("id") or props.get("cm:emission") is None:
-                    raise ValueError
-            return self._parse_stac_features(features)
+            # No qualified provider mapping or validated live pagination contract.
+            # Recorded fixture batches use src.data.catalog.replay separately.
+            raise AcquisitionUnavailable("catalog", "malformed")
         except (KeyError, AttributeError, IndexError, TypeError, ValueError) as exc:
             raise AcquisitionUnavailable("catalog", "malformed") from exc
-
-    # IPCC sector code → readable sector label
-    _IPCC_SECTOR_MAP = {
-        "1A": "combustion",
-        "1B": "oil_gas",
-        "1B1": "coal_mine",
-        "1B2": "oil_gas",
-        "1B3": "oil_gas",
-        "4": "agriculture",
-        "4A": "agriculture",
-        "4B": "agriculture",
-        "4C": "agriculture",
-        "4D": "agriculture",
-        "5": "landfill",
-        "6": "landfill",
-        "6A": "landfill",
-        "6B": "wastewater",
-    }
-
-    def _map_sector(self, code: str) -> str:
-        code = (code or "").strip().upper()
-        return self._IPCC_SECTOR_MAP.get(code, "oil_gas")
-
-    def _parse_stac_features(self, features: list) -> list[PlumeObservation]:
-        """Parse STAC GeoJSON features (l4a-ch4-mfa-v3a schema) into PlumeObservation objects."""
-        plumes = []
-        for feat in features:
-            props = feat.get("properties", {})
-            geom  = feat.get("geometry", {})
-
-            # Prefer precise plume centroid from properties (more accurate than polygon centroid)
-            lat = props.get("cm:plume_latitude", props.get("cm:plume:latitude"))
-            lon = props.get("cm:plume_longitude", props.get("cm:plume:longitude"))
-
-            if lat is None or lon is None:
-                if not geom or geom.get("type") != "Point":
-                    raise AcquisitionUnavailable("catalog", "malformed")
-                lon, lat = geom["coordinates"][:2]
-
-            rate = float(props["cm:emission"])
-            if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180
-                    and np.isfinite(rate) and rate >= 0):
-                raise AcquisitionUnavailable("catalog", "malformed")
-
-            plumes.append(
-                PlumeObservation(
-                    plume_id=feat.get("id", "unknown"),
-                    latitude=round(float(lat), 6),
-                    longitude=round(float(lon), 6),
-                    emission_rate_kg_hr=rate,
-                    emission_uncertainty=float(props.get("cm:emission_uncertainty", 0.0) or 0.0),
-                    plume_length_m=0.0,  # not available in l4a schema
-                    wind_speed_ms=props.get("cm:wind_speed_avg"),
-                    wind_direction_deg=props.get("cm:wind_direction_avg"),
-                    acquisition_date=props.get("datetime", ""),
-                    quality_flag="good",
-                    sector=self._map_sector(props.get("cm:plume:sector", "1B2")),
-                    source="carbonmapper",
-                )
-            )
-        return plumes
 
     # ------------------------------------------------------------------
     # Synthetic / Demo plume generation
