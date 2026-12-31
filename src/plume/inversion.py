@@ -132,9 +132,8 @@ class PlumeInverter:
 
             loss.backward()
             optimizer.step()
-            scheduler.step(loss)
-
             current_loss = loss.item()
+            scheduler.step(current_loss)
 
             if i >= self.min_iter:
                 rel_change = abs(prev_loss - current_loss) / (abs(prev_loss) + 1e-30)
