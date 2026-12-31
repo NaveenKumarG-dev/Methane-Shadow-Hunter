@@ -74,6 +74,9 @@ def disposable(directory):
 
 
 def seed():
+    from api import jobs
+    from api.decisions import Decision, save_draft, summary
+    from api.replay import ingest
     from api.models import (PipelineRun, Facility, MethaneHotspot, DetectedHotspot,
                             PlumeObservation, AttributedEmission, InversionResult,
                             AuditReport, TaskingRequest)
@@ -95,6 +98,13 @@ def seed():
         ci_lower_kg_hr=0, ci_upper_kg_hr=2, final_loss=1, n_iterations=2, pipeline_run=run)
     AuditReport.objects.create(report_id="draft", facility=facility, attribution=link, pipeline_run=run,
         emission_rate_kg_hr=1, risk_level="LOW", confidence="Low", report_markdown="Fixture")
+    replay = ingest("restore", [dict(location, source="fixture", granule="pass", provider_id="one",
+                                   origin="simulation", severity="Low", requires_task=True)])
+    jobs.submit(replay.pk, "restore")
+    job = jobs.claim()
+    jobs.checkpoint(job.pk, job.token, lambda _: Decision("converged", 5, 4, (3, 7)))
+    fit = summary(replay.pk, "restore")["decisions"][0]
+    save_draft(replay.pk, fit["id"], 1, b"private fixture")
 
 
 def rehearse(config, directory):
@@ -116,7 +126,7 @@ def rehearse(config, directory):
     call_command("dumpdata", "api", output=str(snapshot), verbosity=0)
     import json
     original = json.loads(snapshot.read_bytes())
-    if len(original) != 11:
+    if len(original) != 18:
         raise RuntimeError("Unexpected snapshot size")
     start = time.monotonic()
     with connection.cursor() as cursor:
@@ -128,12 +138,23 @@ def rehearse(config, directory):
     connection.check_constraints()
     restored = directory / "restored.json"
     call_command("dumpdata", "api", output=str(restored), verbosity=0)
-    connection.close()
     elapsed = time.monotonic() - start
     if restored.read_bytes() != snapshot.read_bytes() or elapsed > RESTORE_SECONDS:
         raise RuntimeError("Recovery criteria failed")
     print(f"Restored {len(original)} records with matching keys and bytes in {elapsed:.2f}s")
     print("Synthetic fixture SHA256", sha256(restored.read_bytes()).hexdigest())
+    from api import jobs
+    from api.models import ReplayJob, SimulatedFit
+    from unittest.mock import Mock
+    old = ReplayJob.objects.get()
+    stamp = old.expires
+    recovered = jobs.claim(clock=lambda: stamp)
+    solver = Mock(side_effect=AssertionError("Unexpected recomputation"))
+    done = jobs.checkpoint(recovered.pk, recovered.token, solver, clock=lambda: stamp)
+    if done.state != "completed" or solver.called or SimulatedFit.objects.count() != 1:
+        raise RuntimeError("Invalid checkpoint recovery")
+    connection.close()
+    print("Finalized a recovered lease without recomputing the fit.")
 
 
 if __name__ == "__main__":
