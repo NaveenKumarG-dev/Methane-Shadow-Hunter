@@ -31,7 +31,33 @@ class CH4Grid:
     transform: object         # Affine transform (from rasterio) or None
     crs: str                  # Coordinate reference system string
     bounds: tuple             # (min_lon, min_lat, max_lon, max_lat)
-    nodata: float = -9999.0
+    nodata: Optional[float] = None
+
+    @property
+    def valid(self):
+        return ~np.ma.getmaskarray(self.data) & np.isfinite(np.asarray(self.data))
+
+    def aggregate(self, factor, *, binary=False):
+        """Aligned blocks only. Return conditional mean (positive fraction for flags)
+        and the fraction of native pixels with valid values, including edge padding.
+        """
+        if type(factor) is not int or not 1 <= factor <= max(self.data.shape):
+            raise ValueError("invalid factor")
+        valid = self.valid
+        values = np.asarray(self.data)
+        if binary and not np.isin(values[valid], (0, 1)).all():
+            raise ValueError("nonbinary flag")
+        rows, cols = self.data.shape
+
+        def totals(a):
+            padded = np.pad(a, ((0, -rows % factor), (0, -cols % factor)))
+            return padded.reshape(padded.shape[0] // factor, factor, -1, factor).sum(
+                axis=(1, 3), dtype=float)
+
+        n = totals(valid)
+        means = np.divide(totals(np.where(valid, values, 0)), n,
+                          out=np.full_like(n, np.nan), where=n > 0)
+        return means, n / factor**2
 
 
 @dataclass
@@ -311,11 +337,17 @@ class Sentinel5PClient:
 
         tif_path = self.dataset_dir / filename
         with rasterio.open(tif_path) as src:
-            data = src.read(1)  # First band
+            if not src.crs or src.count != 1:
+                raise ValueError("expected georeferenced single band")
+            raw = src.read(1)
+            missing = (src.read_masks(1) == 0) | ~np.isfinite(raw)
+            if src.nodata is not None:
+                missing |= raw == src.nodata
+            data = np.ma.array(raw, mask=missing)
             transform = src.transform
             crs = str(src.crs)
             bounds = src.bounds
-            nodata = src.nodata if src.nodata is not None else -9999.0
+            nodata = src.nodata
 
         return CH4Grid(
             data=data,
