@@ -7,7 +7,7 @@ from django.db import transaction
 
 from src.validation import number
 from .models import PrivateDraft, SimulatedFit, SimulationRun
-from .replay import label
+from .replay import checked_events, label
 
 
 @dataclass(frozen=True)
@@ -36,9 +36,7 @@ def persist_fits(run_id, version, solve):
     """Serialize per run. Retrying reuses decisions. A changed solver needs a new version."""
     label(version)
     run = SimulationRun.objects.select_for_update().get(pk=run_id)
-    events = list(run.events.select_related("observation").order_by("identity"))
-    if len(events) != run.expected_events:
-        raise ValueError("incomplete_membership")
+    events = checked_events(run)
     for event in events:
         if not event.requires_task or event.fits.filter(version=version).exists():
             continue
@@ -57,6 +55,7 @@ def summary(run_id, version):
     Round once, at the end, to three decimal places using Python round.
     """
     run = SimulationRun.objects.get(pk=run_id)
+    checked_events(run)
     required = run.events.filter(requires_task=True)
     expected = required.count()
     fits = SimulatedFit.objects.filter(event__in=required, version=version).order_by("event__identity")

@@ -15,6 +15,20 @@ def sample():
 
 
 class ReplayTests(TestCase):
+    def test_same_count_corruption_fails_before_reuse_or_fit(self):
+        from api.decisions import persist_fits, summary
+        from unittest.mock import Mock
+        run = ingest("immutable", [sample()])
+        # Simulate an inconsistent restore using only the disposable test DB.
+        RunEvent._base_manager.filter(run=run).update(severity="changed")
+        solver = Mock()
+        for operation in (lambda: ingest("immutable", [sample()]),
+                          lambda: persist_fits(run.pk, "v1", solver),
+                          lambda: summary(run.pk, "v1")):
+            with self.assertRaisesRegex(ValueError, "membership_conflict"):
+                operation()
+        solver.assert_not_called()
+
     def test_three_runs_and_changed_coordinates(self):
         row = sample()
         first = ingest("first", [row])
@@ -34,7 +48,20 @@ class ReplayTests(TestCase):
         self.assertEqual(RunEvent.objects.count(), 3)
 
     def test_reordered_import_and_classifier_version(self):
+        import csv
+        from statistics import mean, quantiles, stdev
+        from src.fixtures import DATA
+        with (DATA / "India_Methane_Hotspots.csv").open(encoding="utf-8-sig") as stream:
+            raw = {r["system:index"]: int(r["count"]) for r in csv.DictReader(stream)}
+        cuts = quantiles(raw.values(), n=100, method="inclusive")
+        threshold = mean(raw.values()) + 2 * stdev(raw.values())
         rows = list(fixture_rows())
+        self.assertEqual(set(raw), {row["provider_id"] for row in rows})
+        for row in rows:
+            count = raw[row["provider_id"]]
+            self.assertEqual(row["severity"], "Severe" if count > cuts[84]
+                             else "Moderate" if count > cuts[49] else "Low")
+            self.assertEqual(row["requires_task"], count > threshold)
         first = ingest("original", rows)
         self.assertEqual(first, ingest("original", reversed(rows)))
         second = ingest("revision", reversed(rows), classifier="quantile-v2")
@@ -79,8 +106,8 @@ class DecisionTests(TestCase):
         records = json.loads((Path(__file__).resolve().parents[1] / "audit/worker.json").read_bytes())
         self.inputs = [dict(sample(), provider_id=str(i)) for i in range(5)]
         self.run = ingest("five", self.inputs)
-        self.decisions = [Decision("converged", estimate, truth)
-                          for truth, estimate, _, _ in records["runs"][0]["actual"]]
+        self.decisions = [Decision("converged" if ok else "nonconverged", estimate, truth)
+                          for truth, estimate, _, ok in records["runs"][0]["actual"]]
 
     def solve(self, payload):
         return self.decisions[int(payload["provider_id"])]
@@ -97,6 +124,15 @@ class DecisionTests(TestCase):
         self.assertEqual(result["eligible"], 5)
         self.assertEqual(result["mean_ape"], 19.902)
         self.assertIn(228.0794, [d["estimate_kg_hr"] for d in result["decisions"]])
+        from decimal import Decimal
+        errors = []
+        for row in result["decisions"]:
+            source = RunEvent.objects.get(pk=row["event_id"], run=self.run).observation
+            original = self.decisions[int(source.provider_id)]
+            self.assertEqual(row["estimate_kg_hr"], original.estimate)
+            truth = Decimal(str(original.truth))
+            errors.append(abs(Decimal(str(original.estimate)) - truth) * 100 / truth)
+        self.assertEqual(round(sum(errors) / len(errors), 3), Decimal("19.902"))
 
     def test_persistence_rollback_and_ineligible_outcomes(self):
         from api.decisions import Decision, persist_fits, summary

@@ -33,6 +33,26 @@ def _prepare(rows):
     return prepared
 
 
+def checked_events(run):
+    """Validate the stored inputs, not just the number of links, before reuse."""
+    events = list(run.events.select_related("observation").order_by("identity"))
+    if len(events) != run.expected_events:
+        raise ValueError("incomplete_membership")
+    prepared = {}
+    for event in events:
+        item = event.observation
+        row = item.payload
+        identity = [item.source, item.granule, item.provider_id]
+        if (digest(row) != item.digest or digest(identity) != event.identity
+                or identity != [row["source"], row["granule"], row["provider_id"]]
+                or not Evidence.from_record(row).allows("fixture_ledger")):
+            raise ValueError("acquisition_conflict")
+        prepared[event.identity] = (item.digest, row, event.severity, event.requires_task)
+    if digest([run.classifier, prepared]) != run.payload_digest:
+        raise ValueError("membership_conflict")
+    return events
+
+
 @transaction.atomic
 def ingest(request_key, rows, classifier="quantile-v1"):
     prepared = _prepare(rows)
@@ -43,8 +63,7 @@ def ingest(request_key, rows, classifier="quantile-v1"):
     if not created:
         if run.payload_digest != payload:
             raise ValueError("request_conflict")
-        if run.events.count() != run.expected_events:
-            raise ValueError("incomplete_membership")
+        checked_events(run)
         return run
 
     # Stable acquisition lock order for concurrent runs that share observations.
