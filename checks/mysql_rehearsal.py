@@ -59,10 +59,12 @@ def disposable(directory):
                 raise RuntimeError("Instance mismatch")
             print("Verified disposable MySQL", version, flush=True)
             cursor.execute("CREATE DATABASE rehearsal CHARACTER SET utf8mb4")
-            yield dict(ENGINE="django.db.backends.mysql", HOST="127.0.0.1", PORT=port,
-                       USER="rehearsal", PASSWORD=password, NAME="rehearsal")
-            cursor.execute("SHUTDOWN")
-            process.wait(timeout=30)
+            try:
+                yield dict(ENGINE="django.db.backends.mysql", HOST="127.0.0.1", PORT=port,
+                           USER="rehearsal", PASSWORD=password, NAME="rehearsal")
+            finally:
+                cursor.execute("SHUTDOWN")
+                process.wait(timeout=30)
         finally:
             if admin:
                 admin.close()
