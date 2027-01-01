@@ -99,3 +99,67 @@ def describe(events):
                 unavailable_fraction=(n-intervals)/n if n else None,
                 interval_pairs=len(widths), empirical_coverage=hits/len(widths) if widths else None,
                 mean_width=fsum(widths)/len(widths) if widths else None)
+
+
+@dataclass(frozen=True)
+class Adjudication:
+    event: str
+    detected: bool | None
+    confirmed: bool | None
+    candidate: str | None
+    source: str | None  # None means unverified, "unknown" means surveyed unknown
+
+
+def diagnostic_rates(rows, *, monitored_site_months):
+    """Unweighted event diagnostics for one complete stratum. Never grant release.
+
+    A missing screen stays in the opportunity denominator. A known missed event
+    counts against end-to-end sensitivity. Only verified outcomes contribute to
+    conditional correctness. A candidate ID is a blind prediction, never a name.
+    """
+    months = number(monitored_site_months, 0, float("inf"))
+    seen = set()
+    available = positives = alerts = verified_alerts = correct = false = 0
+    predictions = judged = wrong = unknown = rejected = known = top_one = 0
+    for r in rows:
+        for value in (r.event, r.candidate, r.source):
+            if value is not None and (not isinstance(value, str) or not value or value.strip() != value):
+                raise ValueError("invalid_identifier")
+        if r.event is None or r.event in seen:
+            raise ValueError("invalid_event")
+        seen.add(r.event)
+        if any(flag is not None and type(flag) is not bool for flag in (r.detected, r.confirmed)):
+            raise ValueError("invalid_label")
+        if r.candidate == "unknown" or (r.candidate is not None and r.detected is not True):
+            raise ValueError("invalid_prediction")
+        if r.source is not None and r.confirmed is not True:
+            raise ValueError("invalid_adjudication")
+        available += r.detected is not None
+        positives += r.confirmed is True
+        alerts += r.detected is True
+        if r.detected and r.confirmed is not None:
+            verified_alerts += 1
+            correct += r.confirmed
+            false += not r.confirmed
+        predictions += r.candidate is not None
+        if r.candidate is not None and (r.source is not None or r.confirmed is False):
+            judged += 1
+            wrong += r.source != r.candidate
+        if r.source == "unknown":
+            unknown += 1
+            rejected += r.candidate is None
+        elif r.source is not None:
+            known += 1
+            top_one += r.candidate == r.source
+
+    def ratio(a, b):
+        return a / b if b else None
+
+    n = len(seen)
+    return dict(events=n, unavailable=n-available, coverage=ratio(available, n),
+                sensitivity=ratio(correct, positives), precision=ratio(correct, verified_alerts),
+                unverified_alerts=alerts-verified_alerts,
+                confirmed_false_alerts_per_site_month=ratio(false, months) if n else None,
+                abstentions=n-predictions, prediction_coverage=ratio(predictions, n),
+                unverified_predictions=predictions-judged, wrong_given_judged=ratio(wrong, judged),
+                unknown_rejection=ratio(rejected, unknown), top_one=ratio(top_one, known))

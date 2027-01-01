@@ -48,3 +48,34 @@ class HoldoutTests(TestCase):
                      [replace(one, truth=float("nan"))], [replace(one, interval=(0, float("inf")))]):
             with self.assertRaises(ValueError):
                 describe(rows)
+
+
+class AdjudicationTests(TestCase):
+    def test_unknown_missing_and_unverified_are_distinct(self):
+        from checks.phase5_holdout import Adjudication, diagnostic_rates
+        rows = [
+            Adjudication("a", True, True, "1", "1"),
+            Adjudication("b", None, True, None, "2"),
+            Adjudication("c", True, True, None, "unknown"),
+            Adjudication("d", True, True, "3", "unknown"),
+            Adjudication("e", True, False, "4", None),
+            Adjudication("f", True, None, "5", None),
+        ]
+        self.assertEqual(diagnostic_rates(rows, monitored_site_months=10), dict(
+            events=6, unavailable=1, coverage=5/6, sensitivity=.75, precision=.75,
+            unverified_alerts=1, confirmed_false_alerts_per_site_month=.1,
+            abstentions=2, prediction_coverage=4/6, unverified_predictions=1,
+            wrong_given_judged=2/3, unknown_rejection=.5, top_one=.5))
+
+    def test_abstention_cannot_establish_low_risk(self):
+        from checks.phase5_holdout import Adjudication, diagnostic_rates
+        row = Adjudication("a", False, True, None, "1")
+        result = diagnostic_rates([row], monitored_site_months=0)
+        self.assertIsNone(result["wrong_given_judged"])
+        self.assertIsNone(result["precision"])
+        self.assertIsNone(result["confirmed_false_alerts_per_site_month"])
+        self.assertEqual(result["sensitivity"], 0)
+        self.assertEqual(result["top_one"], 0)
+        for invalid in ([row, row], [replace(row, candidate="1")], [replace(row, confirmed=None)]):
+            with self.assertRaises(ValueError):
+                diagnostic_rates(invalid, monitored_site_months=1)
