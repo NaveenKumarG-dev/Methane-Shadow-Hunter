@@ -1,9 +1,4 @@
-"""
-Hotspot Detection Module.
-
-Detects methane super-emitter hotspots from Sentinel-5P data
-using statistical anomaly detection (mean + N*sigma threshold).
-"""
+"""Legacy count baseline for the pinned demonstration CSV only."""
 
 import numpy as np
 import pandas as pd
@@ -13,7 +8,7 @@ from typing import Optional
 
 @dataclass
 class DetectedHotspot:
-    """A confirmed methane hotspot after threshold filtering."""
+    """One ranked demonstration row."""
     hotspot_id: str
     latitude: float
     longitude: float
@@ -25,13 +20,7 @@ class DetectedHotspot:
 
 
 class HotspotDetector:
-    """
-    Detects methane hotspots from Sentinel-5P observations.
-    
-    Uses a configurable threshold (mean + N*sigma) to separate
-    genuine super-emitter events from natural CH4 variability.
-    """
-
+    """Count ranking only. Physical concentration screens use src.fusion.screen."""
     def __init__(self, threshold_sigma: float = 2.0):
         self.threshold_sigma = threshold_sigma
 
@@ -45,6 +34,8 @@ class HotspotDetector:
         Returns:
             List of DetectedHotspot objects that exceed the threshold.
         """
+        if {"ch4_val", "xch4_ppb", "score_sd", "residual_ppb"}.intersection(hotspots_df.columns):
+            raise ValueError("mixed_count_and_concentration")
         if hotspots_df.empty:
             return []
 

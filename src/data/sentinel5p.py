@@ -219,18 +219,11 @@ class Sentinel5PClient:
         if not all(isinstance(n, (int, float)) and np.isfinite(n) for n in (ch4_mean, ch4_std)):
             raise AcquisitionUnavailable("gee", "malformed")
 
-        # Use the configured threshold (minus a small margin so HotspotDetector has a distribution to evaluate)
-        from src.config import config
-        target_sigma = max(0.0, config.hotspot_threshold_sigma - 0.5)
-        
-        # Find pixels > mean + sigma
-        threshold = ch4_mean + target_sigma * ch4_std
-        anomalies = mean_img.updateMask(mean_img.gt(threshold))
-        
-        # Sample points from the anomalies
+        # Validate the unselected product only. A future adapter must supply
+        # per-pass opportunities to the forward-only screen before any selection.
         try:
             points = self._gee_getinfo_with_retry(
-                anomalies.sample(
+                mean_img.sample(
                     region=region,
                     scale=10000,
                     numPixels=500,  # Max points to sample as hotspots
