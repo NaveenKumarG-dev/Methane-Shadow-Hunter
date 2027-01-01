@@ -68,34 +68,15 @@ class PlumeObservationSerializer(serializers.ModelSerializer):
 
 # ─── Attributed Emission ────────────────────────────────────────────────────
 
-class AttributedEmissionSerializer(serializers.ModelSerializer):
-    facility_name = serializers.CharField(source='facility.name', read_only=True)
-    facility_type = serializers.CharField(source='facility.type', read_only=True)
-    facility_operator = serializers.CharField(source='facility.operator', read_only=True)
-    plume_id = serializers.CharField(source='plume.plume_id', read_only=True)
-
-    class Meta:
-        model = AttributedEmission
-        fields = '__all__'
+class AttributedEmissionSerializer(serializers.BaseSerializer):
+    """Only the legacy separation is interpretable, even in a private replay."""
+    def to_representation(self, instance):
+        return dict(scope="historical", attribution="unknown", distance_km=instance.distance_km)
 
 
-class AttributedEmissionDetailSerializer(serializers.ModelSerializer):
-    facility = FacilitySerializer(read_only=True)
-    plume = PlumeObservationSerializer(read_only=True)
-    inversion = serializers.SerializerMethodField()
+class AttributedEmissionDetailSerializer(AttributedEmissionSerializer):
+    pass
 
-    class Meta:
-        model = AttributedEmission
-        fields = '__all__'
-
-    def get_inversion(self, obj):
-        try:
-            return InversionResultSerializer(obj.inversion).data
-        except InversionResult.DoesNotExist:
-            return None
-
-
-# ─── Inversion Result ───────────────────────────────────────────────────────
 
 class InversionResultSerializer(serializers.BaseSerializer):
     """Read-only held evaluation. Do not surface stored legacy error or interval labels."""

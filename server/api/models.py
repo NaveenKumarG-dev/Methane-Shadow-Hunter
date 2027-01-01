@@ -148,7 +148,7 @@ class PlumeObservation(models.Model):
 
 
 class AttributedEmission(models.Model):
-    """Spatial join result: plume attributed to nearest facility."""
+    """Quarantined legacy proximity record. No verified identity."""
 
     CONFIDENCE_CHOICES = [
         ('high', 'High (<500m)'),
@@ -171,7 +171,7 @@ class AttributedEmission(models.Model):
         ordering = ['-emission_rate_kg_hr']
 
     def __str__(self):
-        return f"{self.plume.plume_id} → {self.facility.facility_id} ({self.distance_km:.2f}km)"
+        return f"Historical separation {self.distance_km} km (identity unknown)"
 
 
 class InversionResult(models.Model):

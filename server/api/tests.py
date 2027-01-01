@@ -356,6 +356,15 @@ class AcquisitionHoldTests(SimpleTestCase):
 
 
 class EvaluationRenderTests(SimpleTestCase):
+    def test_historical_proximity_cannot_identify_a_site(self):
+        from api.models import AttributedEmission
+        from api.serializers import AttributedEmissionSerializer, AttributedEmissionDetailSerializer
+        link = AttributedEmission(distance_km=0, facility_id=123, confidence="high")
+        self.assertIn("identity unknown", str(link))
+        for serializer in (AttributedEmissionSerializer, AttributedEmissionDetailSerializer):
+            self.assertEqual(serializer(link).data,
+                             {"scope": "historical", "attribution": "unknown", "distance_km": 0})
+
     def test_shared_private_rendering(self):
         import json
         from pathlib import Path

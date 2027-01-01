@@ -59,8 +59,7 @@ class PlumeObservationAdmin(HistoricalAdmin):
 
 @admin.register(AttributedEmission)
 class AttributedEmissionAdmin(HistoricalAdmin):
-    list_display = ['plume', 'facility', 'distance_km', 'confidence', 'emission_rate_kg_hr']
-    list_filter = ['confidence']
+    list_display = ['__str__']
 
 
 @admin.register(SimulatedFit)
