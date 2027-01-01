@@ -206,3 +206,39 @@ class SensitivityTests(unittest.TestCase):
                 actual = evaluate(*designs[i])
                 self.assertEqual(actual["status"], row["status"])
                 self.assertAlmostEqual(actual["simulation_kg_h"], float(row["simulation_kg_h"]), delta=1e-6)
+
+
+class IndependenceTests(unittest.TestCase):
+    def test_external_truth_is_evaluation_only(self):
+        from src.plume.comparison import comparison
+        from src.plume.products import independent_decision
+        from checks.phase5_replay import BUDGET
+        field, x, y, z = control()
+        solver = PlumeInverter(**BUDGET)
+        for argument in ("true_Q_kg_hr", "provider_rate"):
+            with self.assertRaises(TypeError):
+                solver.invert(field, x, y, z, **{argument: 999})
+        q = solver.invert(field, x, y, z).estimated_Q_kg_hr
+        self.assertAlmostEqual(q, 36, delta=1e-4)
+        for truth in (0, 100, 999, None):
+            self.assertEqual(comparison("converged", q, truth)["estimate_kg_hr"], q)
+        # Replace the Gaussian lateral profile with a uniform strip and finite
+        # sampling width. This deliberately incompatible field has no flux gate.
+        box = np.where(abs(y) <= x / 8, .01 / (3 * x / 4 * 100), 0.)
+        self.assertGreater(np.count_nonzero(box), 4)
+        result = solver.invert(box, x, y, z)
+        self.assertIsNone(result.independent_rate)
+        self.assertIsNone(independent_decision(box)["rate_kg_h"])
+        self.assertIsNone(result.confidence_interval)
+
+    def test_no_live_capability(self):
+        from src.containment import resolve_policy
+        from src.run_service import execute
+        from unittest.mock import Mock
+        run = Mock(side_effect=AssertionError)
+        out = execute(resolve_policy("live"), simulation=run)
+        run.assert_not_called()
+        self.assertEqual(out["attribution"], "unknown")
+        self.assertIsNone(out["independent_rate"])
+        self.assertIsNone(out["interval"])
+        self.assertFalse(any(value for key, value in out["policy"].items() if key != "mode"))
