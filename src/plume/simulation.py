@@ -19,7 +19,7 @@ class Simulation:
     ) -> dict:
         """
         Create a synthetic observation for testing the inversion.
-        
+
         Returns dict with receptor positions, observed concentrations,
         and true parameters for validation.
         """
