@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent
 GROUPS = {
     "unit": ("unittest", "checks.test_runner", "checks.test_validation",
              "checks.test_advisories", "test_custody"),
-    "science": ("unittest", "checks.test_science", "checks.test_observations", "checks.test_environment"),
+    "science": ("unittest", "checks.test_science", "checks.test_phase5", "checks.test_observations", "checks.test_environment"),
     "contract": ("django", "api.tests", "api.test_diagnostics"),
     "integration": ("sqlite", "checks.test_integration", "checks.test_sessions", "checks.test_access",
                     "checks.test_replay"),

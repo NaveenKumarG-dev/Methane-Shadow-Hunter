@@ -65,8 +65,12 @@ class GaussianPlumeModel(nn.Module):
     ):
         super().__init__()
 
+        if not np.isfinite(source_height) or source_height < 0:
+            raise ValueError("invalid_height")
+        if not np.isfinite(emission_rate) or emission_rate <= 0:
+            raise ValueError("positive model amplitude required")
         # Learnable parameters (for inverse optimization)
-        self.log_Q = nn.Parameter(torch.tensor(np.log(max(emission_rate, 1e-8)), dtype=torch.float64))
+        self.log_Q = nn.Parameter(torch.tensor(np.log(emission_rate), dtype=torch.float64))
         self.src_x = nn.Parameter(torch.tensor(source_x, dtype=torch.float64))
         self.src_y = nn.Parameter(torch.tensor(source_y, dtype=torch.float64))
 
@@ -77,7 +81,9 @@ class GaussianPlumeModel(nn.Module):
 
     def _set_pg_coefficients(self, cls: str):
         """Set Pasquill-Gifford dispersion coefficients."""
-        coeff = PG_COEFFICIENTS.get(cls, PG_COEFFICIENTS["D"])
+        if cls not in PG_COEFFICIENTS:
+            raise ValueError("unsupported_stability")
+        coeff = PG_COEFFICIENTS[cls]
         self.pg_a = coeff["a"]
         self.pg_b = coeff["b"]
         self.pg_c = coeff["c"]
@@ -119,7 +125,9 @@ class GaussianPlumeModel(nn.Module):
         Returns: concentration in kg/m³
         """
         Q = self.Q
-        u = max(wind_speed, 0.5)  # Minimum wind speed
+        if not np.isfinite(wind_speed) or wind_speed < 0.5:
+            raise ValueError("unsupported_wind")
+        u = wind_speed
         H = self.H
 
         # Downwind distance from source
