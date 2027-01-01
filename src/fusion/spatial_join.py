@@ -1,157 +1,86 @@
-"""
-Spatial Join Module.
+"""Offline source hypotheses. A distance or a ranking cannot identify a responsible party."""
+from dataclasses import asdict, dataclass
+import json
+from math import atan2, degrees, hypot
 
-Performs proximity-based attribution of methane plumes to
-oil & gas infrastructure facilities.
-"""
-
-import numpy as np
 import pandas as pd
-from dataclasses import dataclass
-from typing import Optional
+
+from src.data.sites import check_freeze, SECTORS
+from src.plume.wind import aligned, select_archive
+from src.validation import number, utc
 
 
-@dataclass
-class AttributedEmission:
-    """A methane plume attributed to a specific facility."""
+@dataclass(frozen=True)
+class Proximity:
     plume_id: str
-    facility_id: str
-    facility_name: str
-    facility_type: str
-    operator: str
-    state: str
-    plume_lat: float
-    plume_lon: float
-    facility_lat: float
-    facility_lon: float
-    distance_km: float         # Distance between plume and facility
-    emission_rate_kg_hr: float
-    emission_uncertainty: float
-    pinpoint_accuracy_m: float  # Distance in meters (evaluation metric)
-    confidence: str            # "high", "medium", "low"
+    distance_m: float | None
+    attribution: str = "unknown"
     scope: str = "simulation"
 
 
 class SpatialJoiner:
-    """
-    Joins methane plumes with nearest infrastructure facilities.
-    
-    Uses haversine distance to find the closest facility to each
-    detected plume within a configurable radius.
-    """
+    """Distance-only baseline. Preserve a row for every input including unmatched events."""
+    def __init__(self, radius_km=5.):
+        self.radius_km = number(radius_km, 0, 500)
 
-    def __init__(self, radius_km: float = 5.0):
-        self.radius_km = radius_km
-
-    def join(
-        self,
-        plumes: list,
-        facilities: list,
-    ) -> list[AttributedEmission]:
-        """
-        Simulate proximity only. This does not establish site identity or causality.
-        Each plume is attributed to its nearest facility within radius.
-        """
+    def join(self, plumes, facilities):
         from src.data.infrastructure import InfrastructureDB
-
-        attributed = []
+        sites = tuple(facilities)
+        results = []
         for plume in plumes:
-            best_facility = None
-            best_dist = float("inf")
+            nearest = min((InfrastructureDB._haversine(plume.latitude, plume.longitude,
+                                                        f.latitude, f.longitude)
+                           for f in sites), default=float("inf"))
+            results.append(Proximity(plume.plume_id, nearest * 1000 if nearest <= self.radius_km else None))
+        return results
 
-            for facility in facilities:
-                dist = InfrastructureDB._haversine(
-                    plume.latitude, plume.longitude,
-                    facility.latitude, facility.longitude,
-                )
-                if dist < best_dist and dist <= self.radius_km:
-                    best_dist = dist
-                    best_facility = facility
+    def to_dataframe(self, rows):
+        return pd.DataFrame([asdict(row) for row in rows])
 
-            if best_facility is not None:
-                pinpoint_m = best_dist * 1000  # Convert km to m
+    def metrics(self, rows):
+        matches = sum(row.distance_m is not None for row in rows)
+        return dict(scope="simulation", events=len(rows), within_radius=matches,
+                    unmatched=len(rows)-matches, total_attributed=0)
 
-                # Confidence based on distance
-                if pinpoint_m < 500:
-                    confidence = "high"
-                elif pinpoint_m < 2000:
-                    confidence = "medium"
-                else:
-                    confidence = "low"
 
-                attributed.append(
-                    AttributedEmission(
-                        plume_id=plume.plume_id,
-                        facility_id=best_facility.facility_id,
-                        facility_name=best_facility.name,
-                        facility_type=best_facility.facility_type,
-                        operator=best_facility.operator,
-                        state=best_facility.state,
-                        plume_lat=plume.latitude,
-                        plume_lon=plume.longitude,
-                        facility_lat=best_facility.latitude,
-                        facility_lon=best_facility.longitude,
-                        distance_km=round(best_dist, 3),
-                        emission_rate_kg_hr=plume.emission_rate_kg_hr,
-                        emission_uncertainty=getattr(plume, 'emission_uncertainty', 0.0),
-                        pinpoint_accuracy_m=round(pinpoint_m, 1),
-                        confidence=confidence,
-                    )
-                )
-
-        # Sort by emission rate (highest first)
-        attributed.sort(key=lambda a: -a.emission_rate_kg_hr)
-        return attributed
-
-    def to_dataframe(self, attributed: list[AttributedEmission]) -> pd.DataFrame:
-        """Convert attributed emissions to DataFrame."""
-        return pd.DataFrame([
-            {
-                "scope": a.scope,
-                "plume_id": a.plume_id,
-                "facility_id": a.facility_id,
-                "facility_name": a.facility_name,
-                "facility_type": a.facility_type,
-                "operator": a.operator,
-                "state": a.state,
-                "plume_lat": a.plume_lat,
-                "plume_lon": a.plume_lon,
-                "facility_lat": a.facility_lat,
-                "facility_lon": a.facility_lon,
-                "distance_km": a.distance_km,
-                "emission_rate_kg_hr": a.emission_rate_kg_hr,
-                "emission_uncertainty": a.emission_uncertainty,
-                "pinpoint_accuracy_m": a.pinpoint_accuracy_m,
-                "confidence": a.confidence,
-            }
-            for a in attributed
-        ])
-
-    def metrics(self, attributed: list[AttributedEmission]) -> dict:
-        """Compute evaluation metrics for the spatial join."""
-        if not attributed:
-            return {"scope": "simulation", "total_attributed": 0}
-
-        distances = [a.pinpoint_accuracy_m for a in attributed]
-        return {
-            "scope": "simulation",
-            "total_attributed": len(attributed),
-            "mean_pinpoint_accuracy_m": round(np.mean(distances), 1),
-            "median_pinpoint_accuracy_m": round(np.median(distances), 1),
-            "max_pinpoint_accuracy_m": round(max(distances), 1),
-            "pct_within_500m": round(
-                100 * sum(1 for d in distances if d < 500) / len(distances), 1
-            ),
-            "pct_within_1km": round(
-                100 * sum(1 for d in distances if d < 1000) / len(distances), 1
-            ),
-            "high_confidence_pct": round(
-                100
-                * sum(1 for a in attributed if a.confidence == "high")
-                / len(attributed),
-                1,
-            ),
-            "total_emission_rate_kg_hr": round(
-                sum(a.emission_rate_kg_hr for a in attributed), 2
-            ),
-        }
+def hypotheses(event, archive, frozen, *, sector, location_error_m):
+    """Rank fixture hypotheses by alignment. Never issue a named attribution."""
+    packet = dict(scope="simulation", attribution="unknown", decision="abstain",
+                  candidates=[], reason="missing_evidence")
+    try:
+        wind = select_archive(event, archive)
+        error = number(location_error_m, 0, 5000)
+        if not wind or sector not in SECTORS:
+            return packet
+        payload, expected = frozen
+        sites = check_freeze(payload, expected, event.timestamp, purpose="simulation")
+        snapshot = json.loads(payload)
+        district = snapshot["district"]
+        when = utc(event.timestamp)
+        if not utc(district["start"]) <= when < utc(district["end"]):
+            return packet
+        packet.update(weather=wind.record, inventory=expected, missing_sectors=snapshot["missing_sectors"])
+        for site in sites:
+            if not utc(site["start"]) <= when < utc(site["end"]):
+                continue
+            w, s, e, n = site["extent"]
+            # Require all corners to remain upwind of the receptor even after perturbation.
+            offsets = [aligned((lat, lon), (event.latitude, event.longitude), wind.from_deg)
+                       for lat in (s, n) for lon in (w, e)]
+            along = min(dx for dx, _ in offsets) - error
+            across = max(abs(dy) for _, dy in offsets) + error
+            distance = max(hypot(dx, dy) for dx, dy in offsets)
+            deviation = degrees(atan2(across, along)) + wind.direction_sd
+            if along > 0 and distance + error <= 5000 and deviation <= 30:
+                packet["candidates"].append(dict(site_id=site["identity"], evidence=site["evidence"],
+                                                 sector_match=site["sector"] == sector,
+                                                 deviation_deg=deviation, far_edge_m=distance))
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return dict(packet, candidates=[], reason="invalid_evidence")
+    choices = packet["candidates"]
+    choices.sort(key=lambda c: (not c["sector_match"], c["deviation_deg"], c["site_id"]))
+    if not choices:
+        return dict(packet, reason="unmatched")
+    if len(choices) > 1 or not choices[0]["sector_match"]:
+        return dict(packet, reason="competing_or_inconsistent")
+    return dict(packet, decision="review_only", reason="independent_verification_required")

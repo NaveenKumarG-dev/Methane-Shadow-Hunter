@@ -141,3 +141,34 @@ class TransportTests(unittest.TestCase):
             self.assertIsNone(independent_decision(field)["rate_kg_h"])
         self.assertIsNone(transport_control(self.event, [self.wind], receptors, None)["simulation_kg_h"])
         self.assertEqual(independent_decision(None)["reason"], "missing_field")
+
+
+class AttributionTests(unittest.TestCase):
+    def test_hypotheses(self):
+        from dataclasses import replace
+        from src.data.sites import District, Site, freeze
+        from src.fusion.spatial_join import hypotheses
+        from src.plume.wind import ArchiveWind, Event
+
+        event = Event("2024-05-01T10:00Z", 0, 0, 5., "D")
+        wind = ArchiveWind("fixture", "2024-05-01T09:50Z", 0, 0, 5., 3., 270., .2, 5., "D")
+        district = District("zone", (-1, -1, 1, 1), "2023-01-01", "2025-01-01")
+        west = Site("west", "Fixture", "industrial_site", (-.011, -.001, -.01, .001), "coal",
+                    "test", "active", district.start, district.end, "ref", ("independent_fixture",), True)
+        east = replace(west, identity="east", extent=(.001, -.0001, .002, .0001))
+        rival = replace(west, identity="rival", extent=(-.012, -.001, -.01, .001), sector="waste")
+
+        def packet(sites, error=10, winds=(wind,)):
+            frozen = freeze(sites, district, "2024-02-01", "test census")
+            return hypotheses(event, winds, frozen, sector="coal", location_error_m=error)
+
+        one = packet([east, west])
+        self.assertEqual(one, packet([west, east]))
+        self.assertEqual(one["decision"], "review_only")
+        self.assertEqual(one["candidates"][0]["site_id"], "west")
+        self.assertEqual(one["attribution"], "unknown")
+        for row in (packet([]), packet([east]), packet([west, rival]), packet([west], error=1000),
+                    packet([replace(west, end="2024-03-01")]), packet([west], winds=[]),
+                    packet([west, replace(west, identity="copy")]),
+                    packet([west], winds=[replace(wind, from_deg=90)])):
+            self.assertEqual((row["decision"], row["attribution"]), ("abstain", "unknown"))

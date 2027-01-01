@@ -211,5 +211,7 @@ class InventoryTests(TestCase):
                                  (anchored * 10, 5), (anchored[::-1], 5)):
             joiner = SpatialJoiner(5)
             result = joiner.metrics(joiner.join(plumes, inventory))
-            self.assertEqual((result["scope"], result["total_attributed"]), ("simulation", count))
+            self.assertEqual((result["scope"], result["within_radius"]), ("simulation", count))
+            self.assertEqual((result["events"], result["unmatched"], result["total_attributed"]),
+                             (5, 5 - count, 0))
             self.assertFalse(any(site.lineage == "independent_fixture" for site in inventory))
