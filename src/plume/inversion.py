@@ -118,6 +118,12 @@ class PlumeInverter:
 
         try:
             loss = objective()
+            # At a numerically exact start, Adam can amplify geodesic round-off.
+            # Preserve the requested minimum-step/budget diagnostics otherwise.
+            if self.min_iter == 0 and loss.item() <= 1e-24 and all(
+                    abs(p.grad.item()) <= self.tol for p in model.parameters()):
+                return InversionResult("simulation_fit", "exact_start", 0, 0, evaluations,
+                                       loss.item(), model.Q.item(), 0., 0.)
             while adam_steps + refinement < self.max_iter:
                 if adam_steps < warm:
                     adam.step()

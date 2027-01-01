@@ -90,3 +90,54 @@ class ScreenTests(unittest.TestCase):
         self.assertIsNone(screen(sample, [replace(b, xch4_ppb=1800) for b in baseline])["flagged"])
         self.assertIsNone(screen(replace(sample, xch4_ppb=None), history)["flagged"])
         self.assertFalse(screen(replace(sample, xch4_ppb=1820), history)["flagged"])
+
+
+class TransportTests(unittest.TestCase):
+    def setUp(self):
+        from src.plume.wind import ArchiveWind, Event
+        self.event = Event("2024-05-01T10:00Z", 0, 0, 5., "D")
+        self.wind = ArchiveWind("record-a", "2024-05-01T09:50Z", 0, 0, 5., 3., 270., .2, 5., "D")
+
+    def test_wind_rotation_and_eligibility(self):
+        from dataclasses import replace
+        from src.plume.wind import aligned, select_archive, WindField
+        from src.plume.products import transport_control
+        from src.containment import AcquisitionUnavailable
+        for angle, target in [(0, (-.01, 0)), (90, (0, -.01)), (180, (.01, 0)), (270, (0, .01))]:
+            x, y = aligned((0, 0), target, angle)
+            self.assertGreater(x, 1100)
+            self.assertAlmostEqual(y, 0, delta=1e-8)
+            self.assertAlmostEqual(aligned((0, 0), target, (angle+180)%360)[0], -x)
+        self.assertGreater(aligned((0, 0), (.01, 0), 270)[1], 1100)
+        for change in (dict(observed="2024-05-01T10:01Z"), dict(observed="2024-05-01T09:29Z"),
+                       dict(latitude=.1), dict(height_m=None), dict(height_m=10),
+                       dict(speed_ms=.2), dict(direction_sd=None), dict(stability="C")):
+            self.assertIsNone(select_archive(self.event, [replace(self.wind, **change)]))
+        self.assertIsNone(transport_control(replace(self.event, height_m=None), [self.wind], [], [])["simulation_kg_h"])
+        with self.assertRaises(AcquisitionUnavailable):
+            WindField(use_live=True).get_wind(0, 0, self.event.timestamp)
+        for params in (dict(stability_class="X"), dict(source_height=-1)):
+            with self.assertRaises(ValueError):
+                GaussianPlumeModel(**params)
+
+    def test_provider_separation(self):
+        from dataclasses import replace
+        from src.data.catalog import Item
+        from src.plume.products import provider_record, independent_decision, transport_control
+        from pyproj import Geod
+        item = Item("p", self.event.timestamp, ((0, 0, 0, 0),), None, 0., None,
+                    "unknown", "unknown", None, None, None)
+        field, x, y, z = control()
+        lon, lat, _ = Geod(ellps="WGS84").fwd(z, z, np.degrees(np.arctan2(x, y)), np.hypot(x, y))
+        receptors = list(zip(lat, lon, z))
+        for rate, uncertainty in ((0., None), (123., 4.), (None, None)):
+            if rate is not None:
+                disclosed = provider_record(replace(item, rate=rate, uncertainty=uncertainty))
+                self.assertEqual((disclosed["rate"], disclosed["uncertainty"], disclosed["identity"]),
+                                 (rate, uncertainty, "p"))
+            result = transport_control(self.event, [self.wind], receptors, field)
+            self.assertEqual(result["weather"]["record"], "record-a")
+            self.assertAlmostEqual(result["simulation_kg_h"], 36., delta=1e-4)
+            self.assertIsNone(independent_decision(field)["rate_kg_h"])
+        self.assertIsNone(transport_control(self.event, [self.wind], receptors, None)["simulation_kg_h"])
+        self.assertEqual(independent_decision(None)["reason"], "missing_field")

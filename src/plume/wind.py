@@ -58,6 +58,8 @@ class WindField:
         latitude, longitude = point(latitude, longitude)
         if datetime_str is not None:
             utc(datetime_str)
+            if self.use_live:
+                raise AcquisitionUnavailable("wind", "event_archive_required")
         speed = None
         direction = None
         source = "synthetic"
@@ -85,7 +87,7 @@ class WindField:
                 direction = float(current["wind_direction_10m"])
                 if not np.isfinite(speed) or speed < 0 or not 0 <= direction <= 360:
                     raise ValueError
-                source = "open-meteo"
+                raise AcquisitionUnavailable("wind", "missing_transport_metadata")
             except (ValueError, TypeError, KeyError) as exc:
                 raise AcquisitionUnavailable("wind", "malformed") from exc
         else:
@@ -139,3 +141,70 @@ class WindField:
             for lon in lons:
                 winds.append(self.get_wind(lat, lon))
         return winds
+
+
+@dataclass(frozen=True)
+class ArchiveWind:
+    record: str
+    observed: str
+    latitude: float
+    longitude: float
+    height_m: float
+    speed_ms: float
+    from_deg: float
+    speed_sd: float
+    direction_sd: float
+    stability: str
+
+
+@dataclass(frozen=True)
+class Event:
+    timestamp: str
+    latitude: float
+    longitude: float
+    height_m: float
+    stability: str
+
+
+def aligned(origin, receptor, from_deg):
+    """WGS84 (lat, lon) to downwind and left-of-flow metres, using initial bearing."""
+    from math import cos, radians, sin
+    from pyproj import Geod
+    from src.validation import point, number
+    lat, lon = point(*origin)
+    y, x = point(*receptor)
+    azimuth, _, distance = Geod(ellps="WGS84").inv(lon, lat, x, y)
+    angle = radians(number(from_deg, 0, 360) + 180 - azimuth)
+    return distance * cos(angle), distance * sin(angle)
+
+
+def select_archive(event, records):
+    """Conservative fixture envelope. No extrapolation in height, stability or time."""
+    from math import hypot
+    from src.validation import utc, number, point
+
+    point(event.latitude, event.longitude)
+    when = utc(event.timestamp)
+    if len(event.timestamp) <= 10 or event.stability not in ("C", "D"):
+        return None
+    height = number(event.height_m, .1, 1000)
+    options = []
+    for wind in records:
+        try:
+            lag = (when - utc(wind.observed)).total_seconds()
+            if (not isinstance(wind.record, str) or not wind.record.strip() or len(wind.observed) <= 10
+                    or not 0 <= lag <= 1800 or wind.stability != event.stability
+                    or number(wind.height_m, .1, 1000) != height):
+                continue
+            speed = number(wind.speed_ms, .5, 100)
+            sd = number(wind.speed_sd, 0, speed / 2)
+            direction_sd = number(wind.direction_sd, 0, 30)
+            distance = hypot(*aligned((event.latitude, event.longitude),
+                                      (wind.latitude, wind.longitude), wind.from_deg))
+            if distance <= 5000:
+                options.append(((lag, distance, sd, direction_sd, wind.record), wind))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    if not options or len({w.record for _, w in options}) != len(options):
+        return None
+    return min(options, key=lambda pair: pair[0])[1]
