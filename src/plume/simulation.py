@@ -29,9 +29,13 @@ class Simulation:
             seed = int(abs(true_Q_kg_s * 1e6 + wind_speed * 1e3 + source_height * 10)) % (2**31)
         rng = np.random.RandomState(seed)
 
+        if not np.isfinite(true_Q_kg_s) or true_Q_kg_s < 0:
+            raise ValueError("invalid simulation rate")
+        # The log-amplitude model has no zero parameter. Scale its unit response
+        # by zero explicitly for no-release fixtures.
         # Ground truth model
         true_model = GaussianPlumeModel(
-            emission_rate=true_Q_kg_s,
+            emission_rate=true_Q_kg_s or 1.,
             source_x=0.0,
             source_y=0.0,
             source_height=source_height,
@@ -49,6 +53,9 @@ class Simulation:
 
         with torch.no_grad():
             true_conc = true_model.forward(rx_t, ry_t, rz_t, wind_speed).numpy()
+
+        if true_Q_kg_s == 0:
+            true_conc.fill(0)
 
         # Add noise
         noise = rng.normal(0, noise_level * np.max(true_conc), size=true_conc.shape)

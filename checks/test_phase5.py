@@ -172,3 +172,37 @@ class AttributionTests(unittest.TestCase):
                     packet([west, replace(west, identity="copy")]),
                     packet([west], winds=[replace(wind, from_deg=90)])):
             self.assertEqual((row["decision"], row["attribution"]), ("abstain", "unknown"))
+
+
+class SensitivityTests(unittest.TestCase):
+    def test_no_release_and_scenario_spread(self):
+        from checks.phase5_sensitivity import sensitivity
+        zero = PlumeInverter.create_synthetic_observation(0.)
+        self.assertFalse(zero["observed_concentrations"].any())
+        field, x, y, z = control()
+        empty = sensitivity(z, x, y, z)
+        self.assertIsNone(empty["sd_kg_h"])
+        self.assertEqual(sensitivity(field, x, z, z), empty)
+        base = sensitivity(field, x, y, z)
+        scaled = sensitivity(field * 1e9, x, y, z, units="ug/m3")
+        self.assertIsNone(base["interval"])
+        self.assertEqual(base["unavailable"], 0)
+        self.assertGreater(base["sd_kg_h"], 0)
+        for key in ("mean_kg_h", "sd_kg_h"):
+            self.assertAlmostEqual(base[key], scaled[key], delta=1e-10)
+
+    def test_replay_against_saved_diagnostics(self):
+        import csv
+        from checks.phase5_replay import cases, evaluate, AUDIT
+        with (AUDIT.parent / "checks/phase5-scenarios.csv").open() as f:
+            saved = list(csv.DictReader(f))
+        designs = list(cases())
+        self.assertEqual((len(designs), len(saved)), (170, 170))
+        for i, row in enumerate(saved):
+            self.assertEqual(row["interval"], "unavailable")
+            self.assertLessEqual(int(row["adam"]) + int(row["refinement"]), 170)
+            self.assertGreater(int(row["evaluations"]), int(row["adam"]) + int(row["refinement"]))
+            if i in (0, 55, 81, 169):
+                actual = evaluate(*designs[i])
+                self.assertEqual(actual["status"], row["status"])
+                self.assertAlmostEqual(actual["simulation_kg_h"], float(row["simulation_kg_h"]), delta=1e-6)
