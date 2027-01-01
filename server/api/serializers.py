@@ -97,11 +97,10 @@ class AttributedEmissionDetailSerializer(serializers.ModelSerializer):
 
 # ─── Inversion Result ───────────────────────────────────────────────────────
 
-class InversionResultSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = InversionResult
-        fields = '__all__'
-
+class InversionResultSerializer(serializers.BaseSerializer):
+    """Read-only held evaluation. Do not surface stored legacy error or interval labels."""
+    def to_representation(self, instance):
+        return instance.evaluation()
 
 # ─── Tasking Request ────────────────────────────────────────────────────────
 

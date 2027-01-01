@@ -6,6 +6,7 @@ from math import fsum
 from django.db import transaction
 
 from src.validation import number
+from src.plume.comparison import comparison
 from .models import PrivateDraft, SimulatedFit, SimulationRun
 from .replay import checked_events, label
 
@@ -18,7 +19,8 @@ class Decision:
     interval: tuple[float, float] | None = None
 
     def fields(self):
-        if self.outcome not in {"converged", "nonconverged", "failed", "skipped", "absent"}:
+        if self.outcome not in {"converged", "nonconverged", "failed", "skipped", "absent",
+                                "no_detection", "invalid", "insufficient_support", "exhausted", "unavailable"}:
             raise ValueError("invalid_outcome")
         truth = number(self.truth, 0, float("inf")) if self.truth is not None else None
         estimate = interval = None
@@ -61,18 +63,14 @@ def summary(run_id, version):
     fits = SimulatedFit.objects.filter(event__in=required, version=version).order_by("event__identity")
     rows, errors = [], []
     for fit in fits:
-        ok = fit.outcome == "converged" and fit.estimate_kg_hr is not None
-        ape = None
-        if ok and fit.truth_kg_hr and fit.truth_kg_hr > 0:
-            ape = abs(fit.estimate_kg_hr - fit.truth_kg_hr) * 100 / fit.truth_kg_hr
-            errors.append(ape)
-        rows.append(dict(id=fit.pk, event_id=fit.event_id, outcome=fit.outcome,
-                         estimate_kg_hr=fit.estimate_kg_hr if ok else None,
-                         interval_kg_hr=fit.interval_kg_hr if ok else None, ape=ape))
+        decision = comparison(fit.outcome, fit.estimate_kg_hr, fit.truth_kg_hr)
+        if decision["ape"] is not None:
+            errors.append(decision["ape"])
+        rows.append(dict(id=fit.pk, event_id=fit.event_id, **decision))
     complete = (run.events.count() == run.expected_events and expected > 0 and
                 len(rows) == expected and all(r["estimate_kg_hr"] is not None for r in rows))
     return dict(product="simulation_only", complete=complete, expected=expected, decisions=rows,
-                eligible=len(errors), mean_ape=round(fsum(errors) / len(errors), 3)
+                eligible=len(errors), excluded=expected-len(errors), mean_ape=round(fsum(errors) / len(errors), 3)
                 if complete and errors else None)
 
 

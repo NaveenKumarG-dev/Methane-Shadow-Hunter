@@ -162,6 +162,17 @@ class DecisionTests(TestCase):
             self.assertIsNone(result["mean_ape"])
             self.assertEqual(result["eligible"], 3)
 
+    def test_zero_denominators_and_abstentions(self):
+        from api.decisions import Decision, persist_fits
+        self.decisions = [Decision("converged", 0, 10), Decision("converged", 1, 0),
+                          Decision("converged", 1, None), Decision("no_detection", None, 0),
+                          Decision("invalid")]
+        result = persist_fits(self.run.pk, "nullable", self.solve)
+        self.assertEqual((result["eligible"], result["excluded"], result["expected"]), (1, 4, 5))
+        self.assertFalse(result["complete"])
+        self.assertIsNone(result["mean_ape"])
+        self.assertEqual([r["ape"] for r in result["decisions"] if r["ape"] is not None], [100.])
+
     def test_private_revision_and_parent_scope(self):
         from api.decisions import persist_fits, save_draft
         from api.models import PrivateDraft, SimulatedFit

@@ -200,8 +200,13 @@ class InversionResult(models.Model):
         db_table = 'inversion_results'
         ordering = ['-estimated_q_kg_hr']
 
+    def evaluation(self):
+        from src.plume.comparison import comparison
+        return comparison("converged" if self.converged else "nonconverged",
+                          self.estimated_q_kg_hr, self.true_q_kg_hr)
+
     def __str__(self):
-        return f"Inversion: {self.estimated_q_kg_hr:.2f} kg/hr (err={self.error_pct:.1f}%)"
+        return self.evaluation()["display"]
 
 
 class TaskingRequest(models.Model):
@@ -403,6 +408,14 @@ class RunEvent(FrozenRecord):
 
 
 class SimulatedFit(FrozenRecord):
+    def evaluation(self):
+        from src.plume.comparison import comparison
+        return comparison(self.outcome, self.estimate_kg_hr, self.truth_kg_hr)
+
+    def __str__(self):
+        return self.evaluation()["display"]
+
+
     # Run, acquisition and coordinates follow the event. No independent run FK.
     event = models.ForeignKey(RunEvent, on_delete=models.PROTECT, related_name="fits")
     version = models.CharField(max_length=64)

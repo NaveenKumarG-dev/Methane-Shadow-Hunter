@@ -6,6 +6,7 @@ from .models import (
     PlumeObservation,
     AttributedEmission,
     InversionResult,
+    SimulatedFit,
     TaskingRequest,
     AuditReport,
     PipelineRun,
@@ -62,9 +63,14 @@ class AttributedEmissionAdmin(HistoricalAdmin):
     list_filter = ['confidence']
 
 
+@admin.register(SimulatedFit)
+class SimulationAdmin(HistoricalAdmin):
+    list_display = ["__str__"]
+
+
 @admin.register(InversionResult)
 class InversionResultAdmin(HistoricalAdmin):
-    list_display = ['attribution', 'estimated_q_kg_hr', 'error_pct', 'converged']
+    list_display = ['__str__']
     list_filter = ['converged']
     # Issue 20: Add search fields for large datasets
     search_fields = ['estimated_q_kg_hr']

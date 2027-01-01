@@ -24,6 +24,12 @@ class MethaneHunterPipeline:
         return self.results
 
 
+def render_evaluation(outcome, estimate, truth):
+    """Private simulation comparison for disconnected CLI tests. Never called by live mode."""
+    from src.plume.comparison import comparison
+    return comparison(outcome, estimate, truth)["display"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()

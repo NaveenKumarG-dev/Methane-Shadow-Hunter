@@ -1,0 +1,82 @@
+[
+  {
+    "outcome": "converged",
+    "estimate_kg_hr": 1,
+    "reference": "absent",
+    "truth_kg_hr": null,
+    "absolute_error_kg_hr": null,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | converged | estimate 1 kg/h | reference absent | absolute error unavailable | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "converged",
+    "estimate_kg_hr": 1,
+    "reference": "zero",
+    "truth_kg_hr": 0,
+    "absolute_error_kg_hr": 1,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | converged | estimate 1 kg/h | reference zero | absolute error 1 kg/h | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "converged",
+    "estimate_kg_hr": 0,
+    "reference": "positive",
+    "truth_kg_hr": 10,
+    "absolute_error_kg_hr": 10,
+    "ape": 100.0,
+    "interval_kg_hr": null,
+    "display": "Simulation | converged | estimate 0 kg/h | reference positive | absolute error 10 kg/h | relative error 100% | interval unavailable"
+  },
+  {
+    "outcome": "converged",
+    "estimate_kg_hr": 0,
+    "reference": "zero",
+    "truth_kg_hr": 0,
+    "absolute_error_kg_hr": 0,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | converged | estimate 0 kg/h | reference zero | absolute error 0 kg/h | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "invalid",
+    "estimate_kg_hr": null,
+    "reference": "positive",
+    "truth_kg_hr": 1,
+    "absolute_error_kg_hr": null,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | invalid | estimate unavailable | reference positive | absolute error unavailable | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "no_detection",
+    "estimate_kg_hr": null,
+    "reference": "zero",
+    "truth_kg_hr": 0,
+    "absolute_error_kg_hr": null,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | no_detection | estimate unavailable | reference zero | absolute error unavailable | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "insufficient_support",
+    "estimate_kg_hr": null,
+    "reference": "absent",
+    "truth_kg_hr": null,
+    "absolute_error_kg_hr": null,
+    "ape": null,
+    "interval_kg_hr": null,
+    "display": "Simulation | insufficient_support | estimate unavailable | reference absent | absolute error unavailable | relative error unavailable | interval unavailable"
+  },
+  {
+    "outcome": "converged",
+    "estimate_kg_hr": 90,
+    "reference": "positive",
+    "truth_kg_hr": 100,
+    "absolute_error_kg_hr": 10,
+    "ape": 10.0,
+    "interval_kg_hr": null,
+    "display": "Simulation | converged | estimate 90 kg/h | reference positive | absolute error 10 kg/h | relative error 10% | interval unavailable"
+  }
+]

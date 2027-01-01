@@ -353,3 +353,28 @@ class AcquisitionHoldTests(SimpleTestCase):
             fixture = InfrastructureDB(Path(__file__), use_database=False)
             self.check_unavailable(fixture.load_facilities, "inventory", "malformed")
             generate.assert_not_called()
+
+
+class EvaluationRenderTests(SimpleTestCase):
+    def test_shared_private_rendering(self):
+        import json
+        from pathlib import Path
+        from django.contrib import admin
+        from api.models import SimulatedFit, InversionResult
+        from api.serializers import InversionResultSerializer
+        from src.pipeline import render_evaluation
+        rows = json.loads((Path(__file__).resolve().parents[2] / "checks/phase5-render.json").read_bytes())
+        self.assertEqual([r["ape"] for r in rows], [None, None, 100, None, None, None, None, 10])
+        self.assertEqual([r["absolute_error_kg_hr"] for r in rows], [None, 1, 10, 0, None, None, None, 10])
+        for row in rows:
+            args = row["outcome"], row["estimate_kg_hr"], row["truth_kg_hr"]
+            fit = SimulatedFit(outcome=args[0], estimate_kg_hr=args[1], truth_kg_hr=args[2])
+            self.assertEqual(InversionResultSerializer(fit).data, row)
+            self.assertEqual(render_evaluation(*args), row["display"])
+            self.assertIn("__str__", admin.site._registry[SimulatedFit].list_display)
+            self.assertEqual(str(fit), row["display"])
+        legacy = InversionResult(converged=True, estimated_q_kg_hr=1, true_q_kg_hr=0, error_pct=99)
+        self.assertEqual(str(legacy), rows[1]["display"])
+        self.assertEqual(InversionResultSerializer(legacy).data, rows[1])
+        legacy.estimated_q_kg_hr = float("nan")
+        self.assertNotIn("nan", str(legacy).lower())
