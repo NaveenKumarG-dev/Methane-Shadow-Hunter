@@ -29,6 +29,7 @@ class AttributedEmission:
     emission_uncertainty: float
     pinpoint_accuracy_m: float  # Distance in meters (evaluation metric)
     confidence: str            # "high", "medium", "low"
+    scope: str = "simulation"
 
 
 class SpatialJoiner:
@@ -48,7 +49,7 @@ class SpatialJoiner:
         facilities: list,
     ) -> list[AttributedEmission]:
         """
-        Perform spatial join between plumes and facilities.
+        Simulate proximity only. This does not establish site identity or causality.
         Each plume is attributed to its nearest facility within radius.
         """
         from src.data.infrastructure import InfrastructureDB
@@ -106,6 +107,7 @@ class SpatialJoiner:
         """Convert attributed emissions to DataFrame."""
         return pd.DataFrame([
             {
+                "scope": a.scope,
                 "plume_id": a.plume_id,
                 "facility_id": a.facility_id,
                 "facility_name": a.facility_name,
@@ -128,10 +130,11 @@ class SpatialJoiner:
     def metrics(self, attributed: list[AttributedEmission]) -> dict:
         """Compute evaluation metrics for the spatial join."""
         if not attributed:
-            return {"total_attributed": 0}
+            return {"scope": "simulation", "total_attributed": 0}
 
         distances = [a.pinpoint_accuracy_m for a in attributed]
         return {
+            "scope": "simulation",
             "total_attributed": len(attributed),
             "mean_pinpoint_accuracy_m": round(np.mean(distances), 1),
             "median_pinpoint_accuracy_m": round(np.median(distances), 1),

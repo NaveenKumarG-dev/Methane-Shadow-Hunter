@@ -37,9 +37,10 @@ def _seed_facilities(anchor_coords, n_facilities, rng, operators, fac_id_start=1
         for j in range(count):
             jlat = lat + rng.normal(0, 0.015)   # ±0.015° ≈ ±1.5 km  (well within 5 km join radius)
             jlon = lon + rng.normal(0, 0.015)
-            operator = rng.choice(operators)
+            operator = f"Simulation operator {rng.randint(len(operators))}"
             f_type   = rng.choice(f_types)
             facilities.append({
+                "lineage": "target_anchored",
                 "facility_id": f"DEMO-{fac_id:04d}",
                 "name": f"{operator} {f_type.title()} {j+1}",
                 "type": f_type,
@@ -138,9 +139,10 @@ def main():
         anchor = rng.choice(all_anchors)
         lat = anchor[0] + rng.normal(0, 0.015)
         lon = anchor[1] + rng.normal(0, 0.015)
-        operator = rng.choice(operators)
+        operator = f"Simulation operator {rng.randint(len(operators))}"
         f_type   = rng.choice(["refinery", "well", "compressor", "pipeline", "terminal"])
         facilities.append({
+            "lineage": "target_anchored",
             "facility_id": f"DEMO-{len(facilities)+1:04d}",
             "name": f"{operator} {f_type.title()}",
             "type": f_type,

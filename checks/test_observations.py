@@ -144,3 +144,64 @@ class CatalogTests(TestCase):
                            replay(lambda _: pages[None]), replay(lambda _: dict(pages[None], next=None))):
             self.assertFalse(incomplete.complete)
             self.assertEqual(sim.reconcile(incomplete)[0], ("0", "incomplete", ()))
+
+
+class InventoryTests(TestCase):
+    def test_freeze(self):
+        from dataclasses import replace
+        from json import loads
+        from src.data.sites import District, Site, freeze, check_freeze
+
+        district = District("test-rectangle", (0, 0, 10, 10), "2023-01-01", "2025-01-01")
+        site = Site("id", "Example", "industrial_site", (1, 1, 2, 2), "coal", "Example operator",
+                    "active", "2023-12-01", "2025-01-01", "fixture record", ("independent_fixture",), True)
+
+        def snapshot(rows):
+            return freeze(rows, district, "2024-01-01", "fixture census v1")
+
+        def selected(frozen, purpose="simulation", date="2024-02-01"):
+            return check_freeze(*frozen, date, purpose=purpose)
+
+        for change in ({"extent": (1, 1)}, {"extent": (0, 0, 2, 2)}, {"kind": "park"},
+                       {"kind": "office", "name": "Example oil and gas"}, {"status": "inactive"},
+                       {"operator": "unknown"}, {"reviewed": False}, {"evidence": ""},
+                       {"start": "2024-05-01"}, {"lineage": ("independent_fixture", "plume")},
+                       {"lineage": ("candidate",), "name": "Renamed"}):
+            self.assertEqual(selected(snapshot([replace(site, **change)])), [])
+        self.assertEqual(selected(snapshot([site, site])), [])
+        self.assertEqual(selected(snapshot([site, replace(site, identity="b", sector="waste")])), [])
+        sites = [site, replace(site, identity="b", extent=(3, 3, 4, 4), sector="waste"),
+                 replace(site, identity="c", extent=(4, 4, 5, 5), sector="agriculture")]
+        frozen = snapshot(sites)
+        self.assertEqual(frozen, snapshot(reversed(sites)))
+        self.assertEqual(len(selected(frozen)), 3)
+        self.assertEqual(loads(frozen[0])["missing_sectors"], ["oil_gas", "other_industry"])
+        with self.assertRaises(ValueError):
+            selected(frozen, date="2024-01-01")
+        with self.assertRaises(ValueError):
+            selected((frozen[0].replace("coal", "waste"), frozen[1]))
+        for purpose in ("evaluation", "reporting"):
+            with self.assertRaises(ValueError):
+                selected(frozen, purpose)
+
+    def test_inventory_simulations(self):
+        from generate_demo_industries import _seed_facilities
+        from src.data.carbonmapper import CarbonMapperClient
+        from src.data.infrastructure import Facility, InfrastructureDB
+        from src.fusion.spatial_join import SpatialJoiner
+
+        _, candidates = fixture_frame()
+        coords = [(c.latitude, c.longitude) for c in candidates]
+        plumes = CarbonMapperClient(token="").generate_synthetic_plumes(coords)
+        generated = _seed_facilities([(x, y, "demo") for x, y in coords], 55,
+                                     np.random.RandomState(42), ["a", "b", "c"])
+        anchored = [Facility(facility_type=row.pop("type"), **row) for row in generated]
+        fallback = InfrastructureDB(use_database=False).load_facilities()
+        supplied = InfrastructureDB(DATA / "demo_industries.csv", False).load_facilities()
+        self.assertEqual((len(supplied), len(fallback), len(anchored)), (55, 122, 55))
+        for inventory, count in ((supplied, 0), (fallback, 1), (anchored, 5), ([], 0),
+                                 (anchored * 10, 5), (anchored[::-1], 5)):
+            joiner = SpatialJoiner(5)
+            result = joiner.metrics(joiner.join(plumes, inventory))
+            self.assertEqual((result["scope"], result["total_attributed"]), ("simulation", count))
+            self.assertFalse(any(site.lineage == "independent_fixture" for site in inventory))

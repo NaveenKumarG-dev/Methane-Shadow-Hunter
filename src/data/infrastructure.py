@@ -28,6 +28,7 @@ class Facility:
     state: str
     status: str              # "active", "inactive", "abandoned"
     capacity: Optional[str] = None
+    lineage: str = "unverified"
 
 
 class InfrastructureDB:
@@ -70,11 +71,7 @@ class InfrastructureDB:
         (20.93, 71.37, "Diu Gas Facility", "Gujarat", "compressor"),
     ]
 
-    OPERATORS = [
-        "ONGC", "Oil India Limited", "Reliance Industries",
-        "BPCL", "HPCL", "IOCL", "GAIL", "Cairn India",
-        "Vedanta Resources", "GSPC", "Essar Oil",
-    ]
+    OPERATORS = [f"Simulation operator {i}" for i in range(11)]
 
     def __init__(self, data_path: Optional[Path] = None, use_database: bool = True):
         self.data_path = data_path
@@ -157,13 +154,14 @@ class InfrastructureDB:
                 Facility(
                     facility_id=row.get("facility_id", f"FAC-{i:04d}"),
                     name=row.get("name", "Unknown"),
-                    facility_type=row.get("type", "well"),
+                    facility_type=row.get("type", "unknown"),
                     latitude=row["latitude"],
                     longitude=row["longitude"],
                     operator=row.get("operator", "Unknown"),
-                    country=row.get("country", "India"),
+                    country=row.get("country", "unknown"),
                     state=row.get("state", "Unknown"),
-                    status=row.get("status", "active"),
+                    status=row.get("status", "unknown"),
+                    lineage="unverified_file",
                 )
                 for i, row in df.iterrows()
             ]
@@ -175,10 +173,10 @@ class InfrastructureDB:
         facilities = []
 
         for i, (lat, lon, name, state, ftype) in enumerate(self.INDIA_OG_REGIONS):
-            # Main facility
+            name = f"Simulation site {i}"
             facilities.append(
                 Facility(
-                    facility_id=f"IND-{i:04d}",
+                    lineage="synthetic", facility_id=f"SIM-{i:04d}",
                     name=name,
                     facility_type=ftype,
                     latitude=lat,
@@ -198,7 +196,7 @@ class InfrastructureDB:
                 sub_type = rng.choice(["well", "compressor", "pipeline", "tank_battery"])
                 facilities.append(
                     Facility(
-                        facility_id=f"IND-{i:04d}-{j:02d}",
+                        lineage="synthetic", facility_id=f"SIM-{i:04d}-{j:02d}",
                         name=f"{name} - {sub_type.title()} {j+1}",
                         facility_type=sub_type,
                         latitude=round(sub_lat, 6),
@@ -224,6 +222,7 @@ class InfrastructureDB:
                 "latitude": f.latitude,
                 "longitude": f.longitude,
                 "operator": f.operator,
+                "lineage": f.lineage,
                 "country": f.country,
                 "state": f.state,
                 "status": f.status,
