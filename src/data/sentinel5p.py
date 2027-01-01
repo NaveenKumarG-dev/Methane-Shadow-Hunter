@@ -37,6 +37,11 @@ class CH4Grid:
     def valid(self):
         return ~np.ma.getmaskarray(self.data) & np.isfinite(np.asarray(self.data))
 
+    def categorical(self, factor):
+        """Strict majority on valid native flags. Leave ties and empty blocks unknown."""
+        fraction, support = self.aggregate(factor, binary=True)
+        return np.ma.array(fraction > .5, mask=(support == 0) | (fraction == .5)), support
+
     def aggregate(self, factor, *, binary=False):
         """Aligned blocks only. Return conditional mean (positive fraction for flags)
         and the fraction of native pixels with valid values, including edge padding.
