@@ -44,6 +44,20 @@ class SolverTests(unittest.TestCase):
                 self.assertGreater(result.evaluations, budget)
                 self.assertTrue(np.isfinite(result.final_loss))
 
+    def test_default_cli_and_stalled_refinement(self):
+        from unittest.mock import patch
+        solver = PlumeInverter()
+        data = solver.create_synthetic_observation(100/3600, seed=42)
+        inputs = [data[k] for k in ("observed_concentrations", "receptor_x", "receptor_y", "receptor_z")]
+        result = solver.invert(*inputs)
+        self.assertTrue(result.converged)
+        self.assertLess(result.n_iterations, solver.max_iter)
+        self.assertIsNone(result.independent_rate)
+        with patch.object(torch.optim.LBFGS, "step", return_value=None):
+            stalled = PlumeInverter(adam_limit=0, min_iterations=0).invert(*inputs)
+        self.assertEqual((stalled.reason, stalled.refinement_steps), ("refinement_stalled", 1))
+        self.assertIsNone(stalled.estimated_Q_kg_hr)
+
     def test_final_objective_and_units(self):
         field, *coords = control()
         for factor, units in ((1, "kg/m3"), (1e9, "ug/m3")):

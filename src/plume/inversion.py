@@ -130,8 +130,11 @@ class PlumeInverter:
                     adam_steps += 1
                 else:
                     if not refinement:
-                        refine = torch.optim.LBFGS(model.parameters(), max_iter=10,
-                                                   line_search_fn="strong_wolfe", tolerance_change=1e-14)
+                        refine = torch.optim.LBFGS(
+                            model.parameters(), max_iter=10, line_search_fn="strong_wolfe",
+                            tolerance_grad=min(1e-7, self.tol),
+                            tolerance_change=min(1e-14, self.tol**2 / 100))
+                    before = tuple(p.item() for p in model.parameters())
                     refine.step(objective)
                     refinement += 1
                 # Always evaluate the parameters after the update, including the final step.
@@ -146,6 +149,10 @@ class PlumeInverter:
                                                adam_steps, refinement, evaluations)
                     return InversionResult("simulation_fit", "stationary", adam_steps, refinement,
                                            evaluations, loss.item(), q, model.src_x.item(), model.src_y.item())
+                if (refinement and adam_steps + refinement < self.max_iter and
+                        before == tuple(p.item() for p in model.parameters())):
+                    return InversionResult("exhausted", "refinement_stalled", adam_steps, refinement,
+                                           evaluations, loss.item())
         except (FloatingPointError, OverflowError, ZeroDivisionError):
             return InversionResult("invalid", "numerical_failure", adam_steps, refinement, evaluations)
         return InversionResult("exhausted", "step_limit", adam_steps, refinement, evaluations, loss.item())
